@@ -1,0 +1,377 @@
+{
+  "_doc": "termo em inglês -> formas aceitas em português. Se nenhuma aparecer na tradução, a frase é refeita forçando a primeira forma. 'plural' é a forma usada quando o original está no plural.",
+  "_normalize": {
+    "(in)?direct([oa]s?)\\b": "\\1diret\\2",
+    "object?iv(o|a)": "objetiv\\1",
+    "selecç": "seleç",
+    "acç": "aç",
+    "óptim": "ótim",
+    "optimi": "otimi",
+    "efectiv": "efetiv",
+    "activ": "ativ",
+    "factor(es)?\\b": "fator\\1",
+    "facto(s)?\\b": "fato\\1",
+    "contacto": "contato",
+    "utilizador": "usuário",
+    "ficheiro": "arquivo",
+    "logitos\\b": "logits",
+    "projecto": "projeto",
+    "correct": "corret",
+    "colecç": "coleç",
+    "arquitect": "arquitet",
+    "electr": "eletr",
+    "detecç": "detecç",
+    "percepç": "percepç"
+  },
+  "defensive prompt engineering": {
+    "use": "engenharia de prompt defensiva",
+    "accept": [
+      "engenharia de prompt defensiva"
+    ]
+  },
+  "prompt engineering best practices": {
+    "use": "melhores práticas de engenharia de prompt",
+    "accept": [
+      "melhores práticas de engenharia de prompt"
+    ]
+  },
+  "indirect prompt injection": {
+    "use": "injeção indireta de prompt",
+    "accept": [
+      "injeção indireta de prompt",
+      "injeção de prompt indireta",
+      "injeções indiretas de prompt"
+    ]
+  },
+  "direct manual prompt hacking": {
+    "use": "hacking manual direto de prompt",
+    "accept": [
+      "hacking manual direto de prompt"
+    ]
+  },
+  "prompt caching": {
+    "use": "cache de prompt",
+    "accept": [
+      "cache de prompt",
+      "cache de prompts"
+    ]
+  },
+  "prompt cache": {
+    "use": "cache de prompt",
+    "accept": [
+      "cache de prompt",
+      "cache de prompts"
+    ]
+  },
+  "prompt catalog": {
+    "use": "catálogo de prompts",
+    "accept": [
+      "catálogo de prompts",
+      "catálogos de prompts"
+    ],
+    "plural": "catálogos de prompts"
+  },
+  "in-context learning": {
+    "use": "aprendizado em contexto",
+    "accept": [
+      "aprendizado em contexto",
+      "aprendizado no contexto",
+      "aprendizagem em contexto",
+      "aprendizagem no contexto"
+    ]
+  },
+  "zero-shot": {
+    "use": "zero-shot",
+    "accept": [
+      "zero-shot"
+    ]
+  },
+  "few-shot": {
+    "use": "few-shot",
+    "accept": [
+      "few-shot",
+      "few shot"
+    ]
+  },
+  "supervised finetuning": {
+    "use": "ajuste fino supervisionado",
+    "accept": [
+      "ajuste fino supervisionado"
+    ]
+  },
+  "preference finetuning": {
+    "use": "ajuste fino por preferência",
+    "accept": [
+      "ajuste fino por preferência",
+      "ajuste fino de preferência"
+    ]
+  },
+  "prompt engineering": {
+    "use": "engenharia de prompt",
+    "accept": [
+      "engenharia de prompt",
+      "engenharia de prompts"
+    ]
+  },
+  "prompt injection": {
+    "use": "injeção de prompt",
+    "accept": [
+      "injeção de prompt",
+      "injeções de prompt",
+      "prompt injection"
+    ]
+  },
+  "prompt attack": {
+    "use": "ataque de prompt",
+    "plural": "ataques de prompt",
+    "accept": [
+      "ataque de prompt",
+      "ataques de prompt",
+      "ataques a prompt",
+      "ataque a prompt"
+    ]
+  },
+  "system prompt": {
+    "use": "prompt do sistema",
+    "plural": "prompts do sistema",
+    "accept": [
+      "prompt do sistema",
+      "prompts do sistema",
+      "prompt de sistema",
+      "prompts de sistema"
+    ]
+  },
+  "user prompt": {
+    "use": "prompt do usuário",
+    "plural": "prompts do usuário",
+    "accept": [
+      "prompt do usuário",
+      "prompts do usuário",
+      "prompt de usuário",
+      "prompts de usuário",
+      "prompts dos usuários"
+    ]
+  },
+  "prompt": {
+    "use": "prompt",
+    "plural": "prompts",
+    "accept": [
+      "prompt"
+    ]
+  },
+  "token": {
+    "use": "token",
+    "plural": "tokens",
+    "accept": [
+      "token"
+    ]
+  },
+  "tokenizer": {
+    "use": "tokenizador",
+    "plural": "tokenizadores",
+    "accept": [
+      "tokeniz"
+    ]
+  },
+  "embedding": {
+    "use": "embedding",
+    "plural": "embeddings",
+    "accept": [
+      "embedding"
+    ]
+  },
+  "finetuning": {
+    "use": "ajuste fino",
+    "accept": [
+      "ajuste fino",
+      "ajustes finos",
+      "finetuning",
+      "fine-tuning",
+      "ajuste-fino"
+    ]
+  },
+  "fine-tuning": {
+    "use": "ajuste fino",
+    "accept": [
+      "ajuste fino",
+      "ajustes finos",
+      "finetuning",
+      "fine-tuning",
+      "ajuste-fino"
+    ]
+  },
+  "foundation model": {
+    "use": "modelo de fundação",
+    "plural": "modelos de fundação",
+    "accept": [
+      "modelo de fundação",
+      "modelos de fundação",
+      "modelo fundacional",
+      "modelos fundacionais"
+    ]
+  },
+  "language model": {
+    "use": "modelo de linguagem",
+    "plural": "modelos de linguagem",
+    "accept": [
+      "modelo de linguagem",
+      "modelos de linguagem",
+      "modelo de linguagens",
+      "modelos de linguagens"
+    ]
+  },
+  "machine learning": {
+    "use": "aprendizado de máquina",
+    "accept": [
+      "aprendizado de máquina",
+      "machine learning"
+    ]
+  },
+  "reinforcement learning": {
+    "use": "aprendizado por reforço",
+    "accept": [
+      "aprendizado por reforço"
+    ]
+  },
+  "benchmark": {
+    "use": "benchmark",
+    "plural": "benchmarks",
+    "accept": [
+      "benchmark"
+    ]
+  },
+  "chatbot": {
+    "use": "chatbot",
+    "plural": "chatbots",
+    "accept": [
+      "chatbot"
+    ]
+  },
+  "dataset": {
+    "use": "conjunto de dados",
+    "plural": "conjuntos de dados",
+    "accept": [
+      "conjunto de dados",
+      "conjuntos de dados",
+      "dataset"
+    ]
+  },
+  "jailbreaking": {
+    "use": "jailbreaking",
+    "accept": [
+      "jailbreak"
+    ]
+  },
+  "guardrail": {
+    "use": "guardrail",
+    "plural": "guardrails",
+    "accept": [
+      "guardrail"
+    ]
+  },
+  "logprob": {
+    "use": "logprob",
+    "plural": "logprobs",
+    "accept": [
+      "logprob"
+    ]
+  },
+  "logit": {
+    "use": "logit",
+    "plural": "logits",
+    "accept": [
+      "logit"
+    ]
+  },
+  "transformer": {
+    "use": "transformer",
+    "plural": "transformers",
+    "accept": [
+      "transformer"
+    ]
+  },
+  "pipeline": {
+    "use": "pipeline",
+    "plural": "pipelines",
+    "accept": [
+      "pipeline"
+    ]
+  },
+  "checkpoint": {
+    "use": "checkpoint",
+    "plural": "checkpoints",
+    "accept": [
+      "checkpoint"
+    ]
+  },
+  "sampling": {
+    "use": "amostragem",
+    "accept": [
+      "amostra"
+    ]
+  },
+  "hallucination": {
+    "use": "alucinação",
+    "plural": "alucinações",
+    "accept": [
+      "alucina"
+    ]
+  },
+  "retriever": {
+    "use": "recuperador",
+    "plural": "recuperadores",
+    "accept": [
+      "recuperador",
+      "retriever"
+    ]
+  },
+  "inference": {
+    "use": "inferência",
+    "accept": [
+      "inferência"
+    ]
+  },
+  "throughput": {
+    "use": "throughput",
+    "accept": [
+      "throughput",
+      "taxa de transferência",
+      "vazão"
+    ]
+  },
+  "data flywheel": {
+    "use": "data flywheel",
+    "accept": [
+      "flywheel",
+      "volante de dados"
+    ]
+  },
+  "matches": {
+    "use": "partidas",
+    "accept": [
+      "partida",
+      "corresponde",
+      "correspondência",
+      "combina",
+      "igual",
+      "coincid"
+    ],
+    "only_short": true
+  },
+  "shot": {
+    "use": "shot",
+    "plural": "shots",
+    "accept": [
+      "shot"
+    ]
+  },
+  "paper": {
+    "use": "artigo",
+    "plural": "artigos",
+    "accept": [
+      "artigo",
+      "papel",
+      "papéis"
+    ]
+  }
+}
