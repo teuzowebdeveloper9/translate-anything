@@ -1,0 +1,4 @@
+# interface text
+en:
+  greeting: "Good morning, %{user}"
+  help: Ask a question to get started  # home screen

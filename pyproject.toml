@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "translate-anything"
+dynamic = ["version"]
+description = "Traduz documentos preservando a formatação, com tradução neural (OPUS-MT + CTranslate2) na GPU gratuita do Kaggle"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+keywords = ["nmt", "machine-translation", "opus-mt", "ctranslate2", "pdf", "docx", "epub", "kaggle"]
+dependencies = [
+  "kaggle>=2.2",
+  "pymupdf>=1.25",
+  "ctranslate2>=4.5",
+  "sentencepiece>=0.2.1",
+  "pysbd>=0.3.4",
+  "pydantic>=2.7",
+  "lxml>=5",
+  "polib>=1.2",
+  "ruamel.yaml>=0.18",
+  "opencv-python-headless>=4.10",
+  "numpy>=1.26",
+  "rich>=13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "python-docx>=1.1", "python-pptx>=1", "openpyxl>=3.1"]
+
+[project.scripts]
+translate-anything = "translate_anything.cli:main"
+
+[tool.hatch.version]
+path = "translate_anything/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["translate_anything"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore"]
+
+[tool.ruff]
+line-length = 200
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "E701", "B007", "B008", "B018", "B023", "B027", "B905"]

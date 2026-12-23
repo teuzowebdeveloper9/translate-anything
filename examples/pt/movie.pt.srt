@@ -1,0 +1,16 @@
+1
+00:00:01,000 --> 00:00:03,200
+Tenho procurado por você
+
+2
+00:00:03,300 --> 00:00:05,000
+desde o dia em que as luzes se apagaram.
+
+3
+00:00:06,000 --> 00:00:08,000
+- Alguém te seguiu?
+- Não, eu vim sozinha.
+
+4
+00:00:09,000 --> 00:00:11,000
+<i>Ninguém sabia o que aconteceria a seguir.</i>

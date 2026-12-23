@@ -1,0 +1,16 @@
+1
+00:00:01,000 --> 00:00:03,200
+I have been looking for you
+
+2
+00:00:03,300 --> 00:00:05,000
+since the day the lights went out.
+
+3
+00:00:06,000 --> 00:00:08,000
+- Did anyone follow you?
+- No, I came alone.
+
+4
+00:00:09,000 --> 00:00:11,000
+<i>Nobody knew what would happen next.</i>

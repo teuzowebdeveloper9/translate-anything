@@ -1,0 +1,11 @@
+{
+  "home": {
+    "title": "Bem-vindo de volta, {name}!",
+    "cta": "Criar um novo projeto",
+    "docs": "https://example.com/docs"
+  },
+  "errors": {
+    "network": "Verifique sua conexão e tente novamente.",
+    "limit": "Você usou o %d de seus créditos."
+  }
+}

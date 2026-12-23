@@ -1,0 +1,13 @@
+#
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#, fuzzy
+msgid "Save your changes before leaving."
+msgstr "Salve suas mudanças antes de sair."
+
+msgid "Delete file"
+msgstr "Excluir arquivo"

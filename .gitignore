@@ -1,16 +1,22 @@
 .venv/
 __pycache__/
 .pytest_cache/
-input/*
-output/*
-storage/*
-models/*
-fonts/*.ttf
-!*/.gitkeep
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+*.sqlite*
+*.report.md
+
+# documentos do usuário e resultados
+/input/
+/output/
+/storage/
+/models/
+/fonts/
+/notebooks/
+
+# credenciais
 kaggle.json
 access_token
-
-# gerados pelo main.py
-notebooks/*.ipynb
-*.pdf
-*.sqlite*
+.env
