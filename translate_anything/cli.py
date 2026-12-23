@@ -153,7 +153,7 @@ def cmd_doctor(_) -> int:
         from translate_anything.kaggle.client import KaggleClient
         k = KaggleClient()
         k.api.kernels_list(mine=True, page_size=1)
-        line(True, "Kaggle credential accepted")
+        line(True, f"Kaggle credential accepted (from {k.source})")
         try:
             gpu = next(q for q in k.quota() if "gpu" in q[0].lower())
             line(True, f"GPU quota: {gpu[1]}")

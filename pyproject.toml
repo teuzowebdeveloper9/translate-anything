@@ -13,6 +13,7 @@ license-files = ["LICENSE"]
 keywords = ["nmt", "machine-translation", "opus-mt", "ctranslate2", "pdf", "docx", "epub", "kaggle"]
 dependencies = [
   "kaggle>=2.2",
+  "python-dotenv>=1.0",
   "pymupdf>=1.25",
   "ctranslate2>=4.5",
   "sentencepiece>=0.2.1",

@@ -62,10 +62,20 @@ pipx install git+https://github.com/teuzowebdeveloper9/translate-anything
 
 **2. Connect to Kaggle** (free)
 
-Create a token at [kaggle.com/settings](https://www.kaggle.com/settings) and save it in `~/.kaggle/` (`access_token` or `kaggle.json`). The account needs a verified phone number to use GPUs and internet access in notebooks.
+Create a token at [kaggle.com/settings](https://www.kaggle.com/settings) and put it in a `.env` file in the folder where you run the command. [`.env.example`](.env.example) is the template:
 
 ```bash
-translate-anything doctor
+curl -o .env https://raw.githubusercontent.com/teuzowebdeveloper9/translate-anything/main/.env.example
+```
+
+```ini
+KAGGLE_API_TOKEN=your-token
+```
+
+A legacy `KAGGLE_USERNAME` + `KAGGLE_KEY` pair works too. The lookup order is environment variables, then `.env`, then `~/.kaggle/`. The account needs a verified phone number to use GPUs and internet access in notebooks.
+
+```bash
+translate-anything doctor      # confirms the credential and where it came from
 ```
 
 **3. Translate**
@@ -243,7 +253,7 @@ There is no quality score here (BLEU, COMET), because no reference translation o
 ## Privacy
 
 - Your files go to a **private** dataset in **your** Kaggle account, under neutral names (`f0.bin`). The original file name never leaves your machine.
-- The credential is read only by the official Kaggle library, and every upload goes through a check that blocks files that look like keys.
+- The credential goes only to the official Kaggle library, `.env` is git-ignored, and every upload goes through a check that blocks files that look like keys.
 - Files **stay** in your Kaggle account until you run `translate-anything clean`.
 - For confidential material, use `--backend local`.
 

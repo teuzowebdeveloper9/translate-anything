@@ -1,18 +1,20 @@
 """Thin client over the official Kaggle API.
 
-The `kaggle` library reads the credential from ~/.kaggle by itself (access_token or
-kaggle.json). This module never reads, copies or prints its contents.
+The credential is located by credentials.py and used only by the `kaggle` library.
+This module never copies or prints it.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import tempfile
 import time
 from pathlib import Path
 
-KAGGLE_DIR = Path.home() / ".kaggle"
+from translate_anything.kaggle.credentials import load_credentials
+
 SECRET_NAMES = {"kaggle.json", "access_token", ".env", "credentials.json"}
 SECRET_RE = re.compile(rb"KGAT_[0-9a-f]{16,}|\"key\"\s*:\s*\"[0-9a-f]{32}\"")
 
@@ -34,8 +36,9 @@ def assert_no_secrets(folder: Path) -> None:
 
 class KaggleClient:
     def __init__(self) -> None:
-        if not any((KAGGLE_DIR / n).exists() for n in ("access_token", "kaggle.json")):
-            raise KaggleError(f"No credential in {KAGGLE_DIR}. Create one at kaggle.com/settings")
+        self.source = load_credentials()
+        if not self.source:
+            raise KaggleError("No Kaggle credential found. Copy .env.example to .env and fill it in (see kaggle.com/settings)")
         from kaggle.api.kaggle_api_extended import KaggleApi
 
         self.api = KaggleApi()
@@ -43,6 +46,10 @@ class KaggleClient:
         self.user = self.api.get_config_value("username")
         if not self.user:
             raise KaggleError("Could not identify the credential's user")
+        wanted = os.environ.get("KAGGLE_USERNAME")
+        if self.source != "~/.kaggle" and not os.environ.get("KAGGLE_API_TOKEN") and wanted and wanted.lower() != self.user.lower():
+            # the library prefers a token saved in ~/.kaggle over a legacy key: do not silently use another account
+            raise KaggleError(f"The token in ~/.kaggle overrides the key from {self.source}. Set KAGGLE_API_TOKEN instead, or remove that token")
 
     # ---------------------------------------------------------------- dataset
     def dataset_exists(self, ref: str) -> bool:
