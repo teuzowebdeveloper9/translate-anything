@@ -82,6 +82,7 @@ def run(input_pdf: Path, cfg: JobConfig, model_dir: Path, out: Path) -> dict:
     kept = collections.Counter()
     prev: list[Paragraph] | None = None
     has_ocr = ocr.available()
+    figures = 0
     if not has_ocr:
         say("AVISO: tesseract ausente; textos em imagens não serão tratados")
         issues.append({"type": "ocr_indisponivel", "page": 0})
@@ -102,7 +103,18 @@ def run(input_pdf: Path, cfg: JobConfig, model_dir: Path, out: Path) -> dict:
             else:
                 for r in ([page.rect] if scanned else raw.images):
                     try:
-                        image_items += ocr.read_region(page, pymupdf.Rect(r), cfg.ocr_language, cfg.ocr_dpi, scanned=scanned, skipped=issues)
+                        skipped: list[dict] = []
+                        got = ocr.read_region(page, pymupdf.Rect(r), cfg.ocr_language, cfg.ocr_dpi, scanned=scanned, skipped=skipped)
+                        figures += 1
+                        for it in got:
+                            it.figure = figures
+                        # figura densa ou mal lida: traduzir só parte dela confunde mais do que ajuda
+                        if got and not scanned and (len(got) > cfg.max_figure_labels or len(skipped) > 0.25 * len(got)):
+                            issues.append({"type": "figura_mantida_no_original", "page": n + 1, "motivo": "densa ou OCR incerto",
+                                           "rotulos": [it.text for it in got] + [q["texto"] for q in skipped]})
+                        else:
+                            image_items += got
+                            issues += skipped
                     except (RuntimeError, OSError) as e:
                         issues.append({"type": "ocr_falhou", "page": n + 1, "erro": str(e)[:120]})
         if (i + 1) % 100 == 0 or i + 1 == len(numbers):
@@ -172,8 +184,7 @@ def run(input_pdf: Path, cfg: JobConfig, model_dir: Path, out: Path) -> dict:
         rend.draw(dst, items[i:i + 400])
         say(f"composição {min(i + 400, len(items))}/{len(items)} parágrafos")
     img = [(it, "".join(r.text for r in done[p.id])) for it, p in zip(image_items, ocr_paras)]
-    img = [(it, t) for it, t in img if t.strip().lower() != it.text.strip().lower()]
-    rend.draw_image_text(dst, img)
+    img = rend.draw_image_text(dst, img)
     issues += rend.report.issues
     for i, t in enumerate(toc):
         if f"toc{i}" in done:

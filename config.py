@@ -36,6 +36,7 @@ class JobConfig(BaseModel):
     ocr_language: str = "eng"
     ocr_dpi: int = 300
     translate_images: bool = True
+    max_figure_labels: int = 14
     benchmark_int8: bool = False
     min_font_scale: float = 0.70
 

@@ -163,3 +163,24 @@ def test_subscript_symbol_is_one_placeholder():
     u = next(u for u in build_units(p, len, 9999) if u.translate)
     prep = prepare(u, runs, lambda w: True, set())
     assert prep.source == "the product XQ1 is large" and prep.slots[0][0] == "WAB" and prep.slots[0][2] == [0, 1, 1]
+
+
+def test_drawn_bullet_starts_new_item():
+    src = make_pdf([[(90, 100, L1), (90, 118, "What is an extraordinarily long question like this one about?")]])
+    for y in (96, 114):
+        src[0].draw_circle((78, y), 2.2, fill=(0, 0, 0))
+    ps = build_paragraphs(parse_page(pymupdf.open("pdf", src.tobytes())[0]))
+    assert [p.text for p in ps][0] == L1 and len(ps) == 2
+
+
+def _label(text, x, figure=1):
+    from core.ocr import ImageText
+    return ImageText(0, (x, 100, x + 60, 112), (x - 5, 96, x + 65, 116), text, 11, (1, 1, 1), (0, 0, 0), "center", False, [text], figure)
+
+
+def test_figure_labels_are_all_or_nothing():
+    doc = make_pdf([[(72, 700, "x")]])
+    r = Renderer(doc)
+    assert len(r.draw_image_text(doc, [(_label("Input", 100), "Entrada"), (_label("Output", 200), "Saída")])) == 2
+    assert not r.draw_image_text(doc, [(_label("Input", 100), "Entrada"), (_label("Output", 300), "palavra " * 20)])
+    assert r.report.issues[-1]["type"] == "figura_mantida_no_original"

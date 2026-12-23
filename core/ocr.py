@@ -23,6 +23,7 @@ class ImageText:
     align: str
     bold: bool
     rows: list
+    figure: int = 0
 
 
 def available() -> bool:
@@ -57,7 +58,7 @@ def _lines(words: list[dict]) -> list[dict]:
         h = float(np.median([w["y1"] - w["y0"] for w in ws]))
         cur = [ws[0]]
         for w in ws[1:]:
-            if w["x0"] - cur[-1]["x1"] > 1.4 * h:  # rótulos distintos na mesma altura
+            if w["x0"] - cur[-1]["x1"] > 0.9 * h:  # rótulos distintos na mesma altura
                 out.append(cur)
                 cur = []
             cur.append(w)
@@ -133,7 +134,7 @@ def read_region(page: pymupdf.Page, clip: pymupdf.Rect, lang: str, dpi: int, *, 
         if not words or sum(map(len, words)) < 0.55 * len(text.replace(" ", "")):
             continue  # números, eixos, símbolos
         info = {"page": page.number + 1, "texto": text}
-        if min(q["conf"] for q in g) < (40 if scanned else 70):
+        if min(q["conf"] for q in g) < (40 if scanned else 80):
             skipped.append({**info, "type": "texto_em_imagem_baixa_confianca"})
             continue
         bg, noise = _background(img, x0, y0, x1, y1)

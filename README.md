@@ -67,7 +67,7 @@ checkpoint e continua em outra sessão.
 
 - Código e exemplos em fonte monoespaçada ficam no original, de propósito.
 - Fórmulas com frações no meio da frase podem dividir a sentença.
-- Texto em figura sobre fundo complexo, rotacionado ou com OCR incerto fica no original e entra no relatório.
+- Figuras são tudo-ou-nada: as densas, com OCR incerto ou em que a tradução não cabe ficam no original (listadas no relatório).
 - Títulos de artigos citados ficam no original.
 
 ## Testes

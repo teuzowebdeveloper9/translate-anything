@@ -26,6 +26,7 @@ class Line:
     cell: tuple | None = None
     xs: list[list[float]] = field(default_factory=list)  # x inicial de cada caractere, por run
     leads: bool = False  # marcador que introduz um item
+    starts: bool = False  # precedida por marcador desenhado (vetor)
     indent: float = 0.0  # x do marcador que antecede a linha
 
     @property
@@ -224,8 +225,10 @@ def _split_marker(ln: Line) -> list[Line]:
 
 
 def parse_page(page: pymupdf.Page) -> RawPage:
-    thin, fills = [], []
+    thin, fills, dots = [], [], []
     for g in page.get_drawings():
+        if 1.5 < g["rect"].width < 9 and 1.5 < g["rect"].height < 9:
+            dots.append(g["rect"])
         for it in g["items"]:
             color = g.get("fill") or g.get("color")
             if it[0] == "re":
@@ -289,5 +292,8 @@ def parse_page(page: pymupdf.Page) -> RawPage:
     for ln in lines:
         ln.kind = _classify(ln)
     lines = [part for ln in lines for part in _split_marker(ln)]
+    for ln in lines:
+        x0, y0, _, y1 = ln.bbox
+        ln.starts = ln.kind == "text" and any(2 < x0 - r.x1 < 22 and y0 < (r.y0 + r.y1) / 2 < y1 for r in dots)
     images = [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()]
     return RawPage(page.number, page.rect.width, page.rect.height, lines, fills, images, links)

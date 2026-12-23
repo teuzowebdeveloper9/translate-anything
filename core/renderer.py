@@ -313,50 +313,72 @@ class Renderer:
             except (ValueError, KeyError, RuntimeError) as e:
                 self.report.add("link_nao_recriado", pno, erro=type(e).__name__)
 
-    def draw_image_text(self, doc: pymupdf.Document, items) -> None:
-        """Cobre rótulos rasterizados com a cor de fundo local e escreve a tradução por cima.
-        A imagem original não é alterada."""
+    def _fit_label(self, it, text: str):
+        """(linhas, corpo, fonte, retângulo ocupado) ou None se não couber com folga."""
+        avail, box = pymupdf.Rect(it.room), pymupdf.Rect(it.bbox)
+        f = pick("a", "Sans", it.bold, False)
+        face = _load(f[1])
+        longest = max(it.rows, key=len)
+        natural = it.size * box.width / max(1.0, face.text_length(longest, it.size))  # fontes condensadas
+        size = min(it.size, max(natural * 1.05, it.size * 0.65))
+        floor = size * 0.72
+        extra = max(0.0, avail.width - box.width * 1.5) / 2
+        if it.align == "center":
+            avail = pymupdf.Rect(min(box.x0, avail.x0 + extra), avail.y0, max(box.x1, avail.x1 - extra), avail.y1)
+        while size >= floor:
+            lines, cur = [], ""
+            for w in text.split():
+                t = f"{cur} {w}".strip()
+                if cur and face.text_length(t, size) > avail.width:
+                    lines.append(cur)
+                    cur = w
+                else:
+                    cur = t
+            lines.append(cur)
+            width = max(face.text_length(q, size) for q in lines)
+            if len(lines) * size * 1.15 <= avail.height + size * 0.35 and width <= avail.width:
+                x = box.x0 if it.align == "left" else (box.x0 + box.x1 - width) / 2
+                x = min(max(x, avail.x0), max(avail.x0, avail.x1 - width))
+                mid = (box.y0 + box.y1) / 2
+                h = len(lines) * size * 1.15
+                return lines, size, f, pymupdf.Rect(x, mid - h / 2, x + width, mid + h / 2)
+            size *= 0.95
+        return None
+
+    def draw_image_text(self, doc: pymupdf.Document, items) -> list:
+        """Cobre rótulos rasterizados com a cor de fundo local e escreve a tradução por cima (a imagem
+        não é alterada). Cada figura é tudo-ou-nada; devolve os rótulos efetivamente trocados."""
+        figures: dict[int, list] = {}
         for it, text in items:
-            page = doc[it.page]
-            avail = pymupdf.Rect(it.room)
-            face = _load(pick("a", "Sans", it.bold, False)[1])
-            box_w = it.bbox[2] - it.bbox[0]
-            longest = max(it.rows, key=len)
-            natural = it.size * box_w / max(1.0, face.text_length(longest, it.size))  # fontes condensadas
-            size, best = min(it.size, max(natural * 1.05, it.size * 0.65)), None
-            extra = max(0.0, avail.width - box_w * 1.5) / 2
-            if it.align == "center":
-                avail = pymupdf.Rect(min(it.bbox[0], avail.x0 + extra), avail.y0, max(it.bbox[2], avail.x1 - extra), avail.y1)
-            while size >= it.size * 0.6 and best is None:
-                f = pick("a", "Sans", it.bold, False)
-                lines, cur = [], ""
-                for w in text.split():
-                    t = f"{cur} {w}".strip()
-                    if cur and _load(f[1]).text_length(t, size) > avail.width:
-                        lines.append(cur)
-                        cur = w
-                    else:
-                        cur = t
-                lines.append(cur)
-                if len(lines) * size * 1.15 <= avail.height + size * 0.35 and max(_load(f[1]).text_length(q, size) for q in lines) <= avail.width:
-                    best = (lines, size, f)
-                size *= 0.95
-            if not best:
-                self.report.add("texto_em_imagem_nao_coube", it.page, texto=it.text, traducao=text)
+            figures.setdefault(it.figure, []).append((it, text.strip()))
+        drawn = []
+        for group in figures.values():
+            todo = [(it, t) for it, t in group if t.lower() != it.text.strip().lower()]
+            fits = [(it, t, self._fit_label(it, t)) for it, t in todo]
+            why = "tradução não coube" if any(not f for *_, f in fits) else None
+            if not why:
+                keep = [pymupdf.Rect(it.bbox) for it, t in group if t.lower() == it.text.strip().lower()]
+                boxes = [f[3] | pymupdf.Rect(it.bbox) for it, _, f in fits]
+                for i, r in enumerate(boxes):
+                    if any((r & o).get_area() > 0.5 for o in boxes[i + 1:] + keep):
+                        why = "rótulos muito próximos"
+                        break
+            if why:
+                self.report.add("figura_mantida_no_original", group[0][0].page, motivo=why, rotulos=[it.text for it, _ in group])
                 continue
-            lines, size, f = best
-            shape = page.new_shape()
-            shape.draw_rect(pymupdf.Rect(it.bbox) + (-1, -1, 1, 1))
-            shape.finish(fill=it.bg, color=None, width=0)
-            box = pymupdf.Rect(it.bbox)
-            y = (box.y0 + box.y1) / 2 - len(lines) * size * 1.15 / 2 + size * 0.93
-            for q in lines:
-                w = _load(f[1]).text_length(q, size)
-                x = box.x0 if it.align == "left" else (box.x0 + box.x1 - w) / 2
-                x = min(max(x, avail.x0), max(avail.x0, avail.x1 - w))
-                shape.insert_text((x, y), q, fontname=f[0], fontfile=f[1], fontsize=size, color=it.fg)
-                y += size * 1.15
-            shape.commit(overlay=True)
+            for it, t, (lines, size, f, r) in fits:
+                shape = doc[it.page].new_shape()
+                shape.draw_rect(pymupdf.Rect(it.bbox) + (-1, -1, 1, 1))
+                shape.finish(fill=it.bg, color=None, width=0)
+                y = r.y0 + size * 0.93
+                for q in lines:
+                    w = _load(f[1]).text_length(q, size)
+                    x = r.x0 if it.align == "left" else (r.x0 + r.x1 - w) / 2
+                    shape.insert_text((x, y), q, fontname=f[0], fontfile=f[1], fontsize=size, color=it.fg)
+                    y += size * 1.15
+                shape.commit(overlay=True)
+                drawn.append((it, t))
+        return drawn
 
     def _draw_lines(self, shape, p, reg, first, lines, runs, pitch, scale, links, atoms) -> None:
         page = shape.page

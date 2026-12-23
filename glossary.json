@@ -373,5 +373,24 @@
       "papel",
       "papéis"
     ]
+  },
+  "application": {
+    "use": "aplicação",
+    "plural": "aplicações",
+    "accept": [
+      "aplica"
+    ]
+  },
+  "finetune": {
+    "use": "ajustar",
+    "accept": [
+      "ajust"
+    ]
+  },
+  "finetuned": {
+    "use": "ajustado",
+    "accept": [
+      "ajust"
+    ]
   }
 }

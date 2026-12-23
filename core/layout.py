@@ -95,7 +95,7 @@ def _centered(line: Line, page: RawPage) -> bool:
 
 
 def _same_paragraph(a: Line, b: Line, page: RawPage, first: Line) -> bool:
-    if a.kind != "text" or b.kind not in ("text", "marker") or a.cell != b.cell or b.leads:
+    if a.kind != "text" or b.kind not in ("text", "marker") or a.cell != b.cell or b.leads or b.starts:
         return False
     if abs(a.size - b.size) > 0.6:
         return False
