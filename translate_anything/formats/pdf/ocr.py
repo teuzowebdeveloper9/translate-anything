@@ -1,4 +1,4 @@
-"""Tesseract: páginas digitalizadas e textos embutidos em figuras."""
+"""Tesseract: scanned pages and text embedded in figures."""
 from __future__ import annotations
 
 import re
@@ -15,7 +15,7 @@ import pymupdf
 class ImageText:
     page: int
     bbox: tuple
-    room: tuple  # área livre em volta onde a tradução pode crescer
+    room: tuple  # free area around it where the translation may grow
     text: str
     size: float
     bg: tuple
@@ -49,7 +49,7 @@ def _tsv(img: np.ndarray, lang: str, psm: int) -> list[dict]:
 
 
 def _boxes(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
-    """Interiores de retângulos: o Tesseract costuma ignorar texto cercado por bordas."""
+    """Rectangle interiors: Tesseract tends to ignore text surrounded by borders."""
     H, W = gray.shape
     edges = cv2.dilate(cv2.Canny(gray, 40, 120), np.ones((3, 3), np.uint8))
     found, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
@@ -86,7 +86,7 @@ def _lines(words: list[dict]) -> list[dict]:
         h = float(np.median([w["y1"] - w["y0"] for w in ws]))
         cur = [ws[0]]
         for w in ws[1:]:
-            if w["x0"] - cur[-1]["x1"] > (2.5 if str(w["line"][0]).startswith("box") else 0.9) * h:  # rótulos distintos na mesma altura
+            if w["x0"] - cur[-1]["x1"] > (2.5 if str(w["line"][0]).startswith("box") else 0.9) * h:  # distinct labels on the same row
                 out.append(cur)
                 cur = []
             cur.append(w)
@@ -96,7 +96,7 @@ def _lines(words: list[dict]) -> list[dict]:
 
 
 def _stack(lines: list[dict]) -> list[list[dict]]:
-    """Junta linhas empilhadas do mesmo rótulo."""
+    """Joins stacked lines of the same label."""
     out: list[list[dict]] = []
     for ln in sorted(lines, key=lambda q: (q["y0"], q["x0"])):
         h = ln["y1"] - ln["y0"]
@@ -113,7 +113,7 @@ def _stack(lines: list[dict]) -> list[list[dict]]:
 
 
 def _background(img: np.ndarray, x0, y0, x1, y1) -> tuple[np.ndarray, float]:
-    """Cor do anel em volta do texto e o quanto ela varia."""
+    """Color of the ring around the text and how much it varies."""
     H, W = img.shape[:2]
     p = 3
     a, b, c, d = max(0, x0 - p), max(0, y0 - p), min(W, x1 + p), min(H, y1 + p)
@@ -126,7 +126,7 @@ def _background(img: np.ndarray, x0, y0, x1, y1) -> tuple[np.ndarray, float]:
 
 
 def _grow(img: np.ndarray, bg, x0, y0, x1, y1) -> tuple[int, int, int, int]:
-    """Expande a caixa enquanto só houver fundo liso."""
+    """Grows the box while there is only flat background."""
     H, W = img.shape[:2]
     flat = lambda s: s.size and (np.abs(s.reshape(-1, 3).astype(int) - bg).max(1) < 18).all()  # noqa: E731
     lim, step = int(0.6 * (x1 - x0)) + 2 * (y1 - y0), 2
@@ -163,14 +163,14 @@ def read_region(page: pymupdf.Page, clip: pymupdf.Rect, lang: str, dpi: int, *, 
         text = " ".join(q["text"] for q in g)
         words = re.findall(r"[A-Za-z]{3,}", text)
         if not words or sum(map(len, words)) < 0.55 * len(text.replace(" ", "")):
-            continue  # números, eixos, símbolos
-        info = {"page": page.number + 1, "texto": text}
+            continue  # numbers, axes, symbols
+        info = {"page": page.number + 1, "text": text}
         if min(q["conf"] for q in g) < (40 if scanned else 80):
-            skipped.append({**info, "type": "texto_em_imagem_baixa_confianca"})
+            skipped.append({**info, "type": "image_text_low_confidence"})
             continue
         bg, noise = _background(img, x0, y0, x1, y1)
         if noise > 0.08 and not scanned:
-            skipped.append({**info, "type": "texto_em_imagem_fundo_complexo"})
+            skipped.append({**info, "type": "image_text_complex_background"})
             continue
         crop = img[y0:y1, x0:x1].reshape(-1, 3).astype(int)
         dist = np.abs(crop - bg).max(1)
@@ -178,7 +178,7 @@ def read_region(page: pymupdf.Page, clip: pymupdf.Rect, lang: str, dpi: int, *, 
         if not len(ink):
             continue
         fg = np.median(ink, axis=0)
-        # altura da linha -> corpo: com ascendente/descendente ~0.95em, só x-height/caixa alta ~0.72em
+        # line height -> font size: ~0.95em with ascenders/descenders, ~0.72em with x-height/caps only
         ratio = []
         for q in g:
             tall = bool(re.search(r"[A-Zbdfhklt\d]", q["text"]))

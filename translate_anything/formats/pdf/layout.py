@@ -1,9 +1,9 @@
-"""Reconstrução de parágrafos a partir de linhas soltas.
+"""Rebuilds paragraphs from loose lines.
 
-Muitos PDFs (calibre, Chrome) entregam um bloco por linha. Espaçamento não basta
-para achar o fim do parágrafo: o índice remissivo, por exemplo, usa a mesma
-entrelinha do texto corrido. O sinal decisivo é "a próxima palavra caberia na
-linha anterior?": se cabia e não foi colocada, houve quebra de parágrafo.
+Many PDFs (calibre, Chrome) yield one block per line. Spacing is not enough to
+find where a paragraph ends: a book index, for example, uses the same leading as
+body text. The deciding signal is "would the next word have fit on the previous
+line?": if it would and was not placed there, a new paragraph started.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ TERMINAL = re.compile(r"[.!?:;…][\"”’')\]]*\s*$")
 
 
 def _table_regions(page: RawPage) -> list[tuple[pymupdf.Rect, list[float]]]:
-    """Regiões de tabela inferidas pelas células coloridas: (retângulo, bordas x)."""
+    """Table regions inferred from colored cells: (rectangle, x edges)."""
     cells = [r for r, c in page.fills if min(c) < 0.999 and r.height > 18 and r.width > 25]
     groups: list[list[pymupdf.Rect]] = []
     for r in sorted(cells, key=lambda r: r.y0):
@@ -37,7 +37,7 @@ def _table_regions(page: RawPage) -> list[tuple[pymupdf.Rect, list[float]]]:
         if len(xs) < 3:
             continue
         box = pymupdf.Rect(xs[0], min(r.y0 for r in g), xs[-1], max(r.y1 for r in g))
-        # última linha branca: estende até o fim do contêiner branco que envolve a tabela
+        # white last row: extend to the end of the white container around the table
         for r, c in page.fills:
             if c == WHITE and r.contains(box) and r.height < page.height * 0.95 and abs(r.x0 - box.x0) < 2:
                 box.y1 = max(box.y1, r.y1)
@@ -49,13 +49,13 @@ _METRICS = {k: pymupdf.Font(k) for k in ("tiro", "tibo", "helv", "hebo", "cour")
 
 
 def _first_chunk_width(line: Line) -> float:
-    """Largura do menor pedaço que o navegador poderia ter puxado para cima."""
+    """Width of the smallest chunk the browser could have pulled up."""
     m = re.match(r"\s*([^ \-—–/]+[\-—–/]?)", line.text)
     chunk = m.group(1) if m else line.text.strip()
     st = _dominant(line)
     name = "cour" if st.mono else ("tibo" if st.bold else "tiro") if st.serif else ("hebo" if st.bold else "helv")
     font = _METRICS[name]
-    # calibra pela largura real da linha: absorve diferenças entre a fonte do PDF e a métrica
+    # calibrate with the real line width: absorbs differences between the PDF font and the metrics
     full = font.text_length(line.text.strip(), line.size) or 1.0
     ratio = min(1.25, max(0.8, (line.bbox[2] - line.bbox[0]) / full))
     return (font.text_length(chunk, line.size) + font.text_length(" ", line.size)) * ratio
@@ -76,7 +76,7 @@ def _annotate(page: RawPage) -> None:
                 ln.in_table = True
                 ln.right = max(x1, xs[col + 1] - CELL_PAD)
                 ln.cell = (round(box.y0), col)
-        for o in page.lines:  # vizinho na mesma altura limita a largura
+        for o in page.lines:  # a neighbor on the same row limits the width
             if o is not ln and o.bbox[0] > x1 - 1 and min(o.bbox[3], y1) - max(o.bbox[1], y0) > 0.5 * (y1 - y0):
                 ln.right = min(ln.right, max(x1, o.bbox[0] - 5))
 
@@ -110,7 +110,7 @@ def _same_paragraph(a: Line, b: Line, page: RawPage, first: Line) -> bool:
     dx = b.bbox[0] - a.bbox[0]
     if abs(dx) > 2.5:
         if not a.in_table and abs(_mid(a) - _mid(b)) < 3 and abs(_mid(a) - page.width / 2) < 4:
-            return True  # legenda centralizada
+            return True  # centered caption
         hanging = a is first and a.indent and abs(b.bbox[0] - a.indent) < 40
         if not hanging:
             return False
@@ -119,13 +119,13 @@ def _same_paragraph(a: Line, b: Line, page: RawPage, first: Line) -> bool:
 
 
 def _merge_atoms(runs: list[Run]) -> list[Run]:
-    """Junta spans vizinhos de fórmula em um único átomo e runs de mesmo estilo."""
+    """Merges adjacent formula spans into a single atom, and runs with the same style."""
     out: list[Run] = []
     for r in runs:
         if r.atom and len(out) > 1 and out[-2].atom and not out[-1].atom and not out[-1].text.strip() \
                 and out[-2].atom.page == r.atom.page and out[-2].atom.bbox[2] > r.atom.bbox[0] > out[-2].atom.bbox[0] \
                 and abs(out[-2].atom.baseline - r.atom.baseline) < 1:
-            out.pop()  # numerador e denominador separados por um espaço fantasma
+            out.pop()  # numerator and denominator separated by a phantom space
         p = out[-1] if out else None
         if p and p.atom and r.atom and p.atom.page == r.atom.page and abs(p.atom.baseline - r.atom.baseline) < 1:
             box = pymupdf.Rect(p.atom.bbox) | pymupdf.Rect(r.atom.bbox)
@@ -171,7 +171,7 @@ def _region(page: RawPage, lines: list[Line]) -> Region:
 
 
 def _undo_false_markers(lines: list[Line]) -> list[Line]:
-    """"...ver a Figura 2-|19. Eles..." não é item de lista: continua a linha anterior."""
+    """"...see Figure 2-|19. They..." is not a list item: it continues the previous line."""
     out: list[Line] = []
     i = 0
     while i < len(lines):
@@ -194,7 +194,7 @@ def _undo_false_markers(lines: list[Line]) -> list[Line]:
 
 def build_paragraphs(page: RawPage) -> list[Paragraph]:
     _annotate(page)
-    # fragmentos de fórmula "contaminam" pedaços sobrepostos (frações, expoentes)
+    # formula fragments "contaminate" overlapping pieces (fractions, exponents)
     formulas = [pymupdf.Rect(ln.bbox) for ln in page.lines if ln.kind == "formula"]
     for ln in page.lines:
         r = pymupdf.Rect(ln.bbox)
@@ -203,7 +203,7 @@ def build_paragraphs(page: RawPage) -> list[Paragraph]:
 
     for m, ln in zip(page.lines, page.lines[1:]):
         if m.kind == "marker" and ln.kind == "text" and abs(m.baseline - ln.baseline) < 1 and 0 <= ln.bbox[0] - m.bbox[2] < 25:
-            ln.indent = m.bbox[0]  # primeira linha de item de lista ou nota
+            ln.indent = m.bbox[0]  # first line of a list item or note
     page.lines = _undo_false_markers(page.lines)
     groups: list[list[Line]] = []
     for ln in page.lines:
@@ -223,7 +223,7 @@ def build_paragraphs(page: RawPage) -> list[Paragraph]:
                 and abs(g[-1].bbox[0] - g[0].bbox[0]) > 2.5))
         out.append(Paragraph(id=f"p{page.number + 1}-{i}", kind=kind, runs=_join(g), regions=[_region(page, g)],
                              align="center" if centered else "left", in_table=g[0].in_table))
-    # fração empilhada no meio da frase: refluir quebraria a fórmula, então o parágrafo fica como está
+    # stacked fraction mid-sentence: reflowing would break the formula, so the paragraph stays as is
     for p in out:
         if p.kind == "text":
             box = pymupdf.Rect(p.regions[0].bbox)
@@ -243,7 +243,7 @@ def build_paragraphs(page: RawPage) -> list[Paragraph]:
 
 
 def _set_bottoms(page: RawPage, paras: list[Paragraph]) -> None:
-    """Até onde cada região pode crescer para baixo sem encostar em nada."""
+    """How far each region can grow down without touching anything."""
     obstacles = [pymupdf.Rect(p.regions[0].bbox) for p in paras] + list(page.images)
     floor = max([o.y1 for o in obstacles] + [page.height - 72])
     for p in paras:
@@ -253,7 +253,7 @@ def _set_bottoms(page: RawPage, paras: list[Paragraph]) -> None:
         for o in obstacles:
             if o.y0 >= y1 - 2 and o.x0 < reg.right and o.x1 > x0:
                 limit = min(limit, o.y0 - 2)
-        for r, _ in page.fills:  # não atravessa a borda da célula/caixa que o contém, nem entra na próxima
+        for r, _ in page.fills:  # do not cross the border of the containing cell/box, nor enter the next one
             if r.y0 <= y0 + 2 and y1 - 2 <= r.y1 and r.x0 <= x0 + 2 and r.x1 >= x1 - 2 and r.height > (y1 - y0):
                 limit = min(limit, r.y1 - 2)
             elif r.y0 >= y1 - 1 and r.x0 < reg.right and r.x1 > x0:
@@ -264,7 +264,7 @@ def _set_bottoms(page: RawPage, paras: list[Paragraph]) -> None:
 
 
 def link_across_pages(prev: list[Paragraph], nxt: list[Paragraph]) -> bool:
-    """Une a frase cortada pela virada de página. Retorna True se uniu."""
+    """Joins a sentence cut by a page break. Returns True if joined."""
     a = next((p for p in reversed(prev) if p.kind != "marker"), None)
     b = next((p for p in nxt if p.kind != "marker"), None)
     if not a or not b or a.kind != "text" or b.kind != "text" or a.in_table or b.in_table:
@@ -277,7 +277,7 @@ def link_across_pages(prev: list[Paragraph], nxt: list[Paragraph]) -> bool:
         return False
     first = b.text.lstrip()[:1]
     last = ra.lines[-1]
-    # mesmo critério usado dentro da página: a próxima palavra caberia na última linha?
+    # same criterion as within a page: would the next word have fit on the last line?
     chunk = re.match(r"[^ \-—–/]+[\-—–/]?", b.text.lstrip())
     face = _METRICS["tiro" if sb.serif else "helv"]
     if ra.right - last[2] > face.text_length((chunk[0] if chunk else first) + " ", sb.size) * 1.1 + 1:

@@ -1,4 +1,4 @@
-"""Tradução em lote com CTranslate2, verificação, nova tentativa e projeção de estilos."""
+"""Batch translation with CTranslate2, verification, retries and style projection."""
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +31,7 @@ def gpu_stats() -> list[dict]:
 
 
 def digits(text: str) -> Counter:
-    """Números comparáveis entre locales: 1,000.5 == 1.000,5."""
+    """Numbers comparable across locales: 1,000.5 == 1.000,5."""
     return Counter(re.sub(r"[.,]", "", m) for m in NUMBER.findall(PLACEHOLDER.sub(" ", text)))
 
 
@@ -40,7 +40,7 @@ class TimeBudgetExceeded(RuntimeError):
 
 
 class Engine:
-    """Modelo + cache. Não conhece PDF."""
+    """Model + cache. Knows nothing about file formats."""
 
     def __init__(self, model_dir: Path, cfg: JobConfig, ckpt: Checkpoint, compute_type: str | None = None,
                  device: str = "auto") -> None:
@@ -85,10 +85,10 @@ class Engine:
                     raise
                 self.batch = max(1, self.batch // 2)
                 self.stats["oom_retries"] += 1
-                print(f"{LOG} VRAM insuficiente: batch reduzido para {self.batch}", flush=True)
+                print(f"{LOG} out of VRAM: batch reduced to {self.batch}", flush=True)
 
     def translate(self, texts: list[str], label: str = "") -> dict[str, tuple]:
-        """Traduz textos únicos ainda fora do cache; grava checkpoint a cada bloco."""
+        """Translates unique texts not cached yet; checkpoints after every chunk."""
         result, todo = {}, []
         for t in dict.fromkeys(texts):
             hit = self.ckpt.get(self.key(t))
@@ -97,7 +97,7 @@ class Engine:
             else:
                 todo.append(t)
         self.stats["cache_hits"] += len(texts) - len(todo)
-        todo.sort(key=len, reverse=True)  # os maiores primeiro: falta de memória aparece logo
+        todo.sort(key=len, reverse=True)  # longest first: memory problems show up early
         done, t0, last = 0, time.time(), 0.0
         while done < len(todo):
             if self.deadline and time.time() > self.deadline:
@@ -116,18 +116,18 @@ class Engine:
             if gpus:
                 self.peak_vram = max(self.peak_vram, *(g["used"] for g in gpus))
                 if max(g["used"] / g["total"] for g in gpus) < 0.5 and self.batch < 256:
-                    self.batch *= 2  # batch dinâmico: cresce enquanto sobra VRAM
+                    self.batch *= 2  # dynamic batch: grows while there is spare VRAM
             if time.time() - last > 5 or done == len(todo):
                 last = time.time()
                 rate = done / max(1e-6, last - t0)
                 g = " ".join(f"GPU{i} {x['util']}% {x['used']}MB" for i, x in enumerate(gpus))
-                print(f"{LOG} {label} {done}/{len(todo)} sentenças | {rate:.0f}/s | restam {(len(todo) - done) / rate:.0f}s | batch {self.batch} | {g}", flush=True)
+                print(f"{LOG} {label} {done}/{len(todo)} sentences | {rate:.0f}/s | eta {(len(todo) - done) / rate:.0f}s | batch {self.batch} | {g}", flush=True)
         self.stats["gpu_seconds"] += time.time() - t0 if todo else 0
         return result
 
 
 def detok(tokens: list[str]) -> tuple[str, list[tuple[int, int]]]:
-    """Texto final + intervalo de caracteres de cada token."""
+    """Final text + character range of each token."""
     text, spans = "", []
     for t in tokens:
         s = t.replace("▁", " ")
@@ -138,7 +138,7 @@ def detok(tokens: list[str]) -> tuple[str, list[tuple[int, int]]]:
     return text, spans
 
 
-# palavras de ligação que o alinhamento costuma arrastar para dentro de um link ou negrito
+# connecting words that alignment tends to drag into a link or bold span
 GLUE = {"pt": {"e", "ou", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "com", "para", "por", "que", "ao", "à", "a"},
         "es": {"y", "o", "de", "del", "en", "con", "para", "por", "que", "a", "al"}, "fr": {"et", "ou", "de", "du", "des", "en", "dans", "avec", "pour", "par", "que", "à"},
         "it": {"e", "o", "di", "del", "della", "in", "con", "per", "che", "a"}, "de": {"und", "oder", "von", "in", "mit", "für", "zu"},
@@ -152,7 +152,7 @@ class DocumentTranslator:
         self.e, self.g, self.acronyms = engine, glossary, acronyms
         self.issues: list[dict] = []
 
-    # ------------------------------------------------------------- verificação
+    # ------------------------------------------------------------- verification
     def _problems(self, u: Unit, prep: Prepared, target: str) -> list[str]:
         out = []
         want = Counter(range(1, len(prep.slots) + 1))
@@ -171,9 +171,9 @@ class DocumentTranslator:
             out.append("glossary")
         return out
 
-    # ------------------------------------------------------------------ fluxo
+    # ------------------------------------------------------------------ flow
     def translate(self, paragraphs: list[Paragraph]) -> dict[str, list[Run]]:
-        """Devolve os runs traduzidos por id de parágrafo."""
+        """Returns the translated runs by paragraph id."""
         plan = {p.id: (p, build_units(p, self.e.count, self.e.cfg.max_source_tokens, self.e.cfg.source))
                 for p in paragraphs}
         jobs = [(p, u) for p, us in plan.values() for u in us if u.translate]
@@ -193,12 +193,12 @@ class DocumentTranslator:
                     retry.append((p, u))
             return retry
 
-        bad = attempt(jobs, "tradução")
+        bad = attempt(jobs, "translation")
         self.e.stats["retried"] += len(bad)
         if bad:
-            bad = attempt(bad, "glossário", glossary=self.g)
+            bad = attempt(bad, "glossary", glossary=self.g)
         if bad:
-            attempt(bad, "reforço", glossary=self.g, protect_numbers=True)
+            attempt(bad, "strict", glossary=self.g, protect_numbers=True)
 
         self.phrases = self._translate_phrases(plan, best)
         out = {}
@@ -210,13 +210,13 @@ class DocumentTranslator:
                     continue
                 rank, probs, prep, tokens, att = best[id(u)]
                 if "protected" in probs or "repetition" in probs:
-                    # integridade acima de fluência: mantém o original e registra
-                    self.issues.append({"id": p.id, "type": "mantido_no_original", "page": p.page, "motivo": probs, "texto": u.text})
+                    # integrity over fluency: keep the original and log it
+                    self.issues.append({"id": p.id, "type": "kept_in_original", "page": p.page, "reason": probs, "text": u.text})
                     runs += self._literal(u, p.runs)
                     continue
                 if rank[0]:
-                    self.issues.append({"id": p.id, "type": "revisar_traducao", "page": p.page, "motivo": probs,
-                                        "texto": u.text, "traducao": detok(tokens)[0]})
+                    self.issues.append({"id": p.id, "type": "review_translation", "page": p.page, "reason": probs,
+                                        "text": u.text, "translation": detok(tokens)[0]})
                 runs += self._project(u, p, prep, tokens, att)
             out[p.id] = _compact(runs)
             for r in out[p.id]:
@@ -227,7 +227,7 @@ class DocumentTranslator:
 
     @staticmethod
     def _styled_spans(p: Paragraph, prep: Prepared) -> tuple[int | None, list[tuple[int, int, int]]]:
-        """Run que serve de base para a sentença e trechos com estilo diferente dele."""
+        """Base run of the sentence and the spans whose style differs from it."""
         weight = Counter()
         for a, b, r in prep.spans:
             st = p.runs[r].style
@@ -245,11 +245,11 @@ class DocumentTranslator:
         for a, b, r in sorted(prep.spans):
             text = prep.source[a:b].strip()
             if r in keys and keys[r] != top and re.search(r"\w", text) and not re.fullmatch(r"(XQ\d+[\s,.]*)+", text):
-                spans.append((a, b, r))  # placeholders carregam o próprio estilo
+                spans.append((a, b, r))  # placeholders carry their own style
         return base, spans
 
     def _translate_phrases(self, plan, best) -> dict[str, str]:
-        """Traduz cada trecho enfatizado isoladamente: se aparecer igual na frase, a posição é exata."""
+        """Translates each emphasized span on its own: if it shows up in the sentence, the position is exact."""
         want = []
         for p, units in plan.values():
             for u in units:
@@ -259,13 +259,13 @@ class DocumentTranslator:
         want = [w for w in dict.fromkeys(want) if len(w.split()) <= 12]
         if not want:
             return {}
-        return {w: detok(r[0])[0].rstrip(".") for w, r in self.e.translate(want, "ênfases").items()}
+        return {w: detok(r[0])[0].rstrip(".") for w, r in self.e.translate(want, "emphasis").items()}
 
     @staticmethod
     def _literal(u: Unit, runs: list[Run]) -> list[Run]:
         return [Run(text=c, style=runs[r].style, atom=runs[r].atom) for c, r in zip(u.text, u.styles)]
 
-    # ------------------------------------------------- projeção de estilos
+    # ------------------------------------------------- style projection
     def _project(self, u: Unit, p: Paragraph, prep: Prepared, tokens: list[str], att: np.ndarray) -> list[Run]:
         target, spans = detok(tokens)
         base, styled = self._styled_spans(p, prep)
@@ -275,11 +275,11 @@ class DocumentTranslator:
 
         pieces = self.e.src.encode(prep.source, return_type="proto").pieces
         char_at = [i for i, c in enumerate(prep.source) for _ in c.encode()] + [len(prep.source)]
-        src_pos = [(char_at[q.begin], char_at[q.end]) for q in pieces]  # o SentencePiece conta em bytes
+        src_pos = [(char_at[q.begin], char_at[q.end]) for q in pieces]  # SentencePiece counts in bytes
         k = len(self.e.prefix)
-        core = att[:len(tokens), k:k + len(src_pos)]  # sem prefixo de idioma e sem </s>
+        core = att[:len(tokens), k:k + len(src_pos)]  # without the language prefix and </s>
         taken = [False] * len(target)
-        # palavras do alvo e os tokens que as formam
+        # target words
         words = [(m.start(), m.end()) for m in re.finditer(r"[^\s]+", target)]
 
         for a, b, r in styled:
@@ -292,7 +292,7 @@ class DocumentTranslator:
                 hit = self._attention_hit(a, b, src_pos, core, spans, words, taken, text)
             hit = self._trim(hit, text, target)
             if not hit and p.runs[r].style.link:
-                # perder um link é perder conteúdo: vai para a posição proporcional
+                # losing a link is losing content: fall back to the proportional position
                 at = [w for w in words if not any(taken[w[0]:w[1]])]
                 if at:
                     n, i = len(text.split()), round(a / max(1, len(prep.source)) * len(at))
@@ -300,15 +300,15 @@ class DocumentTranslator:
                     hit = self._trim((at[i][0], at[min(len(at) - 1, i + n - 1)][1]), text, target)
             if not hit:
                 self.e.stats["style_lost"] += 1
-                self.issues.append({"id": p.id, "type": "enfase_perdida", "page": p.page, "texto": text})
+                self.issues.append({"id": p.id, "type": "emphasis_lost", "page": p.page, "text": text})
                 if p.runs[r].style.link:
-                    self.issues.append({"id": p.id, "type": "link_sem_posicao", "page": p.page, "texto": text})
+                    self.issues.append({"id": p.id, "type": "link_without_position", "page": p.page, "text": text})
                 continue
             for i in range(*hit):
                 owner[i], taken[i] = r, True
 
         if re.search(r"[^\W_][)\]\"”’']?$", prep.source) and re.search(r"[^\W\d_]{2,}\.$", target):
-            target, owner = target[:-1], owner[:-1]  # o modelo gosta de pontuar rótulos e nomes
+            target, owner = target[:-1], owner[:-1]  # the model likes to add a full stop to labels and names
         first = target.split(" ", 1)[0]
         if u.text[:1].islower() and target[:1].isupper() and first[1:].islower():
             target = target[:1].lower() + target[1:]
@@ -324,14 +324,14 @@ class DocumentTranslator:
                     continue
                 src = p.runs[r]
                 if src.style.rise and out and out[-1].text == " ":
-                    out.pop()  # nota volta a encostar na palavra
+                    out.pop()  # the note touches the word again
                 style = src.style if (src.atom or src.style.mono or src.style.rise or (src.style.link and content[:1] in "“\"")) else p.runs[owner[m.start()]].style
                 out.append(Run(text=content.upper() if u.upper and not src.atom else content, style=style, atom=src.atom))
                 pos = m.end()
         return out
 
     def _trim(self, hit, text: str, target: str):
-        """Tira das pontas a pontuação e as palavras de ligação que não estavam no trecho original."""
+        """Trims punctuation and connecting words that were not in the original span."""
         if not hit:
             return None
         a, b = hit
@@ -369,11 +369,11 @@ class DocumentTranslator:
             idx = [i for i, (s, e) in enumerate(spans) if s < y and e > x]
             w = conf[idx] + 1e-3
             free = not any(taken[x:y])
-            # palavras funcionais têm alinhamento fraco: pesam pouco para os dois lados
+            # function words align weakly: they weigh little either way
             scores.append((float((tok[idx] * w).sum() / w.sum()) - 0.42) * float(w.max()) if free else -9.0)
         limit = max(2, int(len(text.split()) * 1.8) + 2)
         rng = None
-        for edge in (0.12, 0.03):  # o trecho começa e termina em palavra bem alinhada; na 2ª passada, menos exigente
+        for edge in (0.12, 0.03):  # the span starts and ends on a well-aligned word; the 2nd pass is less strict
             best = edge / 2
             for i in range(len(words)):
                 if scores[i] < edge:
@@ -387,7 +387,7 @@ class DocumentTranslator:
                 break
         if not rng:
             return None
-        # estende até onde a maior parte da atenção ainda cai dentro do trecho (verbos auxiliares, artigos)
+        # extend while most of the attention still falls inside the span (auxiliaries, articles)
         i, j = rng
         share = [float(np.mean([tok[k] for k, (s, e) in enumerate(spans) if s < y and e > x])) for x, y in words]
         while j + 1 < len(words) and j - i + 1 < limit and share[j + 1] > 0.5 and not any(taken[words[j + 1][0]:words[j + 1][1]]):
@@ -405,7 +405,7 @@ def _compact(runs: list[Run]) -> list[Run]:
             continue
         else:
             out.append(Run(text=r.atom.text if r.atom else r.text, style=r.style, atom=r.atom))
-    # pontuação final não faz parte de links/ênfases projetados por palavra
+    # trailing punctuation is not part of links projected by word
     fixed: list[Run] = []
     for i, r in enumerate(out):
         tail = r"[\s,.;:]+$" if r.text.count("(") >= r.text.count(")") > 0 else r"[\s,.;:)\]”]+$"

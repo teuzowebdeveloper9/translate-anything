@@ -2,272 +2,272 @@
 
 # translate-anything
 
-**Tradução neural de documentos inteiros, sem perder a formatação.**
+**Neural translation for whole documents, without losing the formatting.**
 
-Um PDF de 991 páginas em cerca de 5 minutos, na GPU gratuita do Kaggle. Sem LLM, sem API paga.
+A 991-page PDF in about 5 minutes, on Kaggle's free GPU. No LLM, no paid API.
 
 [![ci](https://github.com/teuzowebdeveloper9/translate-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/teuzowebdeveloper9/translate-anything/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.11%2B-3776AB)
-![formatos](https://img.shields.io/badge/extens%C3%B5es-34-0b7285)
-![idiomas](https://img.shields.io/badge/pares%20de%20idioma-9-2b8a3e)
-[![licença](https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-c2571a)](LICENSE)
+![extensions](https://img.shields.io/badge/file%20extensions-34-0b7285)
+![languages](https://img.shields.io/badge/language%20pairs-9-2b8a3e)
+[![license](https://img.shields.io/badge/license-AGPL--3.0-c2571a)](LICENSE)
 
-[Prova](#a-prova) · [Começar](#começar) · [CLI](#cli) · [Formatos](#formatos) · [Como funciona](#como-funciona) · [Números](#números) · [Limitações](#limitações)
+[Proof](#the-proof) · [Quick start](#quick-start) · [CLI](#cli) · [Formats](#formats) · [How it works](#how-it-works) · [Numbers](#numbers) · [Limitations](#limitations)
 
 </div>
 
 ---
 
-Traduzir o texto de um documento é a parte fácil. Difícil é devolver **o mesmo documento**: o negrito na palavra certa, o link clicável, a fórmula intacta, a tabela no lugar, o código sem uma vírgula a mais.
+Translating the text of a document is the easy part. The hard part is giving back **the same document**: bold on the right word, links that still work, formulas untouched, tables in place, code without a single changed comma.
 
-O `translate-anything` trata isso como um problema de engenharia. Um modelo de tradução dedicado (OPUS-MT) faz só o que sabe fazer, e tudo em volta dele extrai, protege, verifica e reconstrói.
+`translate-anything` treats that as an engineering problem. A dedicated translation model (OPUS-MT) does the one thing it is good at, and everything around it extracts, protects, verifies and rebuilds.
 
 ```bash
-translate-anything translate livro.pdf slides.pptx legendas.srt ./docs -o traduzidos/
+translate-anything translate book.pdf slides.pptx subtitles.srt ./docs -o translated/
 ```
 
-## A prova
+## The proof
 
-Trecho de um PDF real, antes e depois. Itálico, corpo, recuos, alinhamento e a linha de assinatura são mantidos, e o texto continua selecionável e pesquisável.
+An excerpt from a real PDF, before and after. Italics, font size, indentation, alignment and the signature line are kept, and the text is still selectable and searchable.
 
-| Original (inglês) | Traduzido (português) |
+| Original (English) | Translated (Portuguese) |
 |:---:|:---:|
-| ![Trecho original em inglês, em itálico](docs/pdf-original.png) | ![O mesmo trecho em português, com a mesma fonte e o mesmo itálico](docs/pdf-traduzido.png) |
+| ![Original excerpt in English, in italics](docs/pdf-original.png) | ![The same excerpt in Portuguese, with the same font and italics](docs/pdf-translated.png) |
 
-O português ocupa mais espaço que o inglês. Repare que o parágrafo ganhou uma linha, e em vez de estourar a caixa o sistema apertou a entrelinha. (O travessão da assinatura, que virou hífen nesta captura, já foi corrigido.)
+Portuguese takes more room than English. The paragraph gained a line, and instead of overflowing its box the system tightened the leading. (The dash in the signature, which became a hyphen in this capture, has since been fixed.)
 
 <details>
-<summary>E um documento com títulos coloridos, lista, link, código inline e um diagrama em imagem</summary>
+<summary>A document with colored headings, a list, a link, inline code and a diagram stored as an image</summary>
 
-![Página de PDF e diagrama, original à esquerda e tradução à direita](docs/exemplo.png)
+![PDF page and diagram, original on the left and translation on the right](docs/example.png)
 
-Fonte em [`examples/source`](examples/source), resultado em [`examples/pt`](examples/pt). O diagrama é um PNG: o texto foi lido por OCR, coberto e reescrito.
+Sources in [`examples/source`](examples/source), results in [`examples/pt`](examples/pt). The diagram is a PNG: its text was read with OCR, covered and rewritten.
 </details>
 
-O mesmo vale para Markdown, com a sintaxe intacta:
+The same goes for Markdown, with the syntax intact:
 
 ```diff
 - Before writing code, **define how you will measure success** and read the [evaluation guide](https://example.com/eval).
 + Antes de escrever o código, **defina como você medirá o sucesso** e lerá o [guia de avaliação](https://example.com/eval).
 ```
 
-## Começar
+## Quick start
 
-**1. Instale**
+**1. Install**
 
 ```bash
-sudo apt install fonts-liberation     # fontes usadas para recompor PDFs
+sudo apt install fonts-liberation     # fonts used to typeset PDFs
 pipx install git+https://github.com/teuzowebdeveloper9/translate-anything
 ```
 
-**2. Conecte ao Kaggle** (gratuito)
+**2. Connect to Kaggle** (free)
 
-Crie um token em [kaggle.com/settings](https://www.kaggle.com/settings) e salve em `~/.kaggle/` (`access_token` ou `kaggle.json`). A conta precisa ter o telefone verificado para usar GPU e internet nos notebooks.
+Create a token at [kaggle.com/settings](https://www.kaggle.com/settings) and save it in `~/.kaggle/` (`access_token` or `kaggle.json`). The account needs a verified phone number to use GPUs and internet access in notebooks.
 
 ```bash
 translate-anything doctor
 ```
 
-**3. Traduza**
+**3. Translate**
 
 ```bash
-translate-anything translate artigo.pdf        # cria artigo.pt.pdf ao lado do original
+translate-anything translate article.pdf       # writes article.pt.pdf next to the original
 ```
 
-Na primeira vez há uma espera extra de alguns minutos: o modelo é convertido uma vez na sua conta e reaproveitado depois.
+The first run takes a few extra minutes: the model is converted once in your account and reused afterwards.
 
 ## CLI
 
-| Comando | O que faz |
+| Command | What it does |
 |---|---|
-| `translate` | traduz arquivos e pastas inteiras, num único lote |
-| `inspect` | mostra o que seria traduzido, **sem enviar nada** |
-| `formats` · `languages` | lista formatos e pares de idiomas |
-| `doctor` | confere credencial, cota de GPU e fontes |
-| `clean` | apaga do seu Kaggle o que a ferramenta criou |
+| `translate` | translates files and whole folders in a single batch |
+| `inspect` | shows what would be translated, **without uploading anything** |
+| `formats` · `languages` | lists formats and language pairs |
+| `doctor` | checks credential, GPU quota and fonts |
+| `clean` | deletes from your Kaggle account what the tool created |
 
 ```bash
-# pasta inteira, mantendo a estrutura de subpastas
+# a whole folder, keeping its subfolder structure
 translate-anything translate ./docs -o ./docs-pt
 
-# só algumas páginas, para avaliar antes do livro todo
-translate-anything translate livro.pdf --pages 1-10,42
+# just a few pages, to judge the result before the whole book
+translate-anything translate book.pdf --pages 1-10,42
 
-# outro par de idiomas
+# another language pair
 translate-anything translate manual.docx -s en -t es
 
-# sem Kaggle: roda o modelo na sua CPU (bom para arquivos pequenos ou confidenciais)
-translate-anything translate notas.md --backend local
+# run the model on your own CPU (good for small or confidential files)
+translate-anything translate notes.md --backend local
 
-# conferir os trechos extraídos
+# check the extracted segments
 translate-anything inspect site.html --show 5
 ```
 
 <details>
-<summary>Todas as opções de <code>translate</code></summary>
+<summary>All <code>translate</code> options</summary>
 
-| Opção | Padrão | Efeito |
+| Option | Default | Effect |
 |---|---|---|
-| `-s`, `--source` / `-t`, `--target` | `en` / `pt` | idiomas |
-| `-o`, `--output` | ao lado do original | arquivo (entrada única) ou pasta |
-| `--backend` | `kaggle` | `local` roda na CPU desta máquina |
-| `--pages` | todas | só para PDF |
-| `--no-image-text` | desligado | não mexe em texto dentro de figuras de PDFs |
-| `--force` | desligado | substitui saídas existentes |
-| `--no-report` | desligado | não grava o `.report.md` |
-| `--compute-type` | `float16` | `int8_float16` usa menos VRAM |
-| `--batch-size` / `--beam-size` | 32 / 4 | o batch se ajusta sozinho à VRAM |
-| `--benchmark` | desligado | mede FP16 contra INT8 no seu documento |
-| `--max-sessions` | 5 | sessões encadeadas em trabalhos longos |
+| `-s`, `--source` / `-t`, `--target` | `en` / `pt` | languages |
+| `-o`, `--output` | next to the original | file (single input) or folder |
+| `--backend` | `kaggle` | `local` runs on this machine's CPU |
+| `--pages` | all | PDF only |
+| `--no-image-text` | off | leaves text inside PDF figures alone |
+| `--force` | off | replaces existing outputs |
+| `--no-report` | off | skips the `.report.md` file |
+| `--compute-type` | `float16` | `int8_float16` uses less VRAM |
+| `--batch-size` / `--beam-size` | 32 / 4 | the batch adapts to the available VRAM |
+| `--benchmark` | off | measures FP16 against INT8 on your document |
+| `--max-sessions` | 5 | chained sessions for long jobs |
 
 </details>
 
-Cada tradução vem com um `.report.md` que diz o que ficou no original e por quê.
+Every translation comes with a `.report.md` listing what stayed in the original language and why.
 
-## Formatos
+## Formats
 
-| Tipo | Extensões | O que é preservado |
+| Type | Extensions | What is kept |
 |---|---|---|
-| **PDF** | `.pdf` | posição, estilos, imagens, tabelas, fórmulas, links, sumário; OCR em páginas digitalizadas |
-| **Word** | `.docx` `.docm` | estilos, tabelas, cabeçalhos, notas, comentários, hyperlinks |
-| **PowerPoint** | `.pptx` `.pptm` | layout, notas do apresentador, gráficos, SmartArt |
-| **Excel** | `.xlsx` `.xlsm` | fórmulas, tabelas e textos usados em fórmulas ficam intactos |
-| **OpenDocument** | `.odt` `.odp` `.ods` | estilos e estrutura |
-| **E-book** | `.epub` | capítulos, sumário, metadados, imagens (sem DRM) |
-| **Web** | `.html` `.htm` `.xhtml` | tags, atributos, scripts; traduz `alt`, `title` e metadados; respeita `translate="no"` |
-| **Markdown** | `.md` `.markdown` | blocos de código, tabelas, links, math, avisos, front matter |
-| **Jupyter** | `.ipynb` | só as células de texto mudam |
-| **Legendas** | `.srt` `.vtt` | tempos; une a frase dividida entre legendas, traduz e redistribui |
-| **Localização** | `.json` `.yaml` `.yml` `.po` `.pot` `.xlf` `.xliff` `.properties` | chaves, comentários e placeholders (`{nome}`, `%s`, `${x}`); não refaz o que já estava traduzido |
-| **Dados e texto** | `.csv` `.tsv` `.txt` | delimitador, identificadores, quebras de linha |
-| **Imagem** | `.png` `.jpg` `.jpeg` `.webp` | OCR e reescrita sobre o fundo original |
+| **PDF** | `.pdf` | position, styles, images, tables, formulas, links, bookmarks; OCR on scanned pages |
+| **Word** | `.docx` `.docm` | styles, tables, headers, notes, comments, hyperlinks |
+| **PowerPoint** | `.pptx` `.pptm` | layout, speaker notes, charts, SmartArt |
+| **Excel** | `.xlsx` `.xlsm` | formulas, tables and any text used by formulas stay untouched |
+| **OpenDocument** | `.odt` `.odp` `.ods` | styles and structure |
+| **E-book** | `.epub` | chapters, table of contents, metadata, images (no DRM) |
+| **Web** | `.html` `.htm` `.xhtml` | tags, attributes, scripts; translates `alt`, `title` and metadata; honors `translate="no"` |
+| **Markdown** | `.md` `.markdown` | code blocks, tables, links, math, admonitions, front matter |
+| **Jupyter** | `.ipynb` | only text cells change |
+| **Subtitles** | `.srt` `.vtt` | timings; joins sentences split across cues, translates them whole and redistributes them |
+| **Localization** | `.json` `.yaml` `.yml` `.po` `.pot` `.xlf` `.xliff` `.properties` | keys, comments and placeholders (`{name}`, `%s`, `${x}`); existing PO and XLIFF translations are left alone |
+| **Data and text** | `.csv` `.tsv` `.txt` | delimiters, identifiers, line breaks |
+| **Images** | `.png` `.jpg` `.jpeg` `.webp` | OCR and rewriting over the original background |
 
-Tem `.doc`, `.ppt`, `.xls`, `.rtf` ou `.mobi`? Converta antes para o formato moderno equivalente.
+Got a `.doc`, `.ppt`, `.xls`, `.rtf` or `.mobi`? Convert it to the modern equivalent first.
 
-**Idiomas:** inglês → português (BR), espanhol, francês, italiano e alemão; e português, espanhol, francês e alemão → inglês. O par inglês → português é o mais testado e o único com glossário técnico.
+**Languages:** English → Portuguese (BR), Spanish, French, Italian and German; and Portuguese, Spanish, French and German → English. English → Portuguese is the most tested pair and the only one with a technical glossary. The others have only had a smoke test.
 
-## Como funciona
+## How it works
 
 ```mermaid
 flowchart LR
-    subgraph L["Sua máquina"]
-        A[CLI] --> B["Dataset privado<br/>arquivos com nomes neutros"]
-        H["Documento traduzido<br/>+ relatório"]
+    subgraph L["Your machine"]
+        A[CLI] --> B["Private dataset<br/>files with neutral names"]
+        H["Translated document<br/>+ report"]
     end
     subgraph K["Kaggle · 2× T4"]
-        C["Extração<br/>um adaptador por formato"] --> D["Segmentação<br/>e proteção"]
+        C["Extraction<br/>one adapter per format"] --> D["Segmentation<br/>and protection"]
         D --> E["OPUS-MT<br/>CTranslate2 FP16"]
-        E --> F{"Verificação"}
-        F -- "falhou" --> D
-        F -- "ok" --> G["Projeção de estilos<br/>e reconstrução"]
+        E --> F{"Verification"}
+        F -- "failed" --> D
+        F -- "ok" --> G["Style projection<br/>and rebuild"]
         E <--> S[("SQLite<br/>cache")]
     end
     B --> C
     G --> H
 ```
 
-Todo formato vira a mesma representação: parágrafos feitos de trechos com estilo. O motor não sabe se está traduzindo um PDF ou uma legenda, e por isso cada melhoria vale para todos.
+Every format becomes the same representation: paragraphs made of styled runs. The engine does not know whether it is translating a PDF or a subtitle file, so each improvement benefits all of them.
 
-### 1. Extração
+### 1. Extraction
 
-Cada formato implementa dois métodos, `extract` e `rebuild`. Nos formatos estruturados só os nós de texto são tocados; o resto do arquivo é copiado como estava.
+Each format implements two methods, `extract` and `rebuild`. In structured formats only text nodes are touched; the rest of the file is carried over.
 
-PDF é o caso difícil, porque não guarda parágrafos, só letras em coordenadas. O espaçamento não basta para achar o fim de um parágrafo: num índice remissivo ele é igual ao do texto corrido. O critério usado é outro: **a próxima palavra caberia na linha anterior?** Se cabia e não foi colocada ali, houve quebra de parágrafo.
+PDF is the hard case, because it stores no paragraphs, only letters at coordinates. Spacing is not enough to find where a paragraph ends: in a book index it is the same as in body text. The criterion used here is a different one: **would the next word have fit on the previous line?** If it would and was not placed there, a new paragraph started.
 
-### 2. Proteção
+### 2. Protection
 
-URLs, código, fórmulas, placeholders e caracteres fora do vocabulário do modelo viram marcadores (`XQ1`, `XQ2`...) que ele copia sem alterar. O texto é dividido em sentenças com PySBD, respeitando o limite de tokens.
+URLs, code, formulas, placeholders and characters outside the model's vocabulary become markers (`XQ1`, `XQ2`...) that it copies unchanged. Text is split into sentences with PySBD, within the token limit.
 
-### 3. Tradução com verificação
+### 3. Verified translation
 
-Um modelo de tradução erra em silêncio, então toda sentença é conferida:
+A translation model fails silently, so every sentence is checked:
 
-| Verificação | Pega |
+| Check | Catches |
 |---|---|
-| marcadores presentes, uma vez cada | código ou fórmula perdidos |
-| mesmos números dos dois lados | `1,000` virando `100` (aceita `1.000`) |
-| proporção de tamanho | frase cortada ou inventada |
-| repetição de sequências | modelo em laço |
-| glossário | *prompt* traduzido como "alerta" |
+| every marker present exactly once | lost code or formulas |
+| same numbers on both sides | `1,000` becoming `100` (`1.000` is accepted) |
+| length ratio | truncated or invented sentences |
+| repeated sequences | a model stuck in a loop |
+| glossary | *prompt* translated as "alert" |
 
-Quem falha é refeito com restrições mais fortes. Se ainda assim o conteúdo protegido não sobreviver, o trecho **fica no original e entra no relatório**. Texto não traduzido é visível; texto corrompido, não.
+Sentences that fail are redone under tighter constraints. If the protected content still does not survive, the segment **stays in the original language and goes into the report**. Untranslated text is visible; corrupted text is not.
 
-### 4. Projeção de estilos
+### 4. Style projection
 
-A ordem das palavras muda entre idiomas: em *"a **temperature sensor**"*, o negrito precisa ir para *"um **sensor de temperatura**"*. A posição é buscada em três etapas:
+Word order changes between languages: in *"a **temperature sensor**"*, the bold has to move to *"um **sensor de temperatura**"*. The position is searched for in three steps:
 
-1. o trecho aparece igual na tradução (nomes, números, "Tabela 3-2");
-2. o trecho, traduzido isoladamente, aparece na frase;
-3. o alinhamento de atenção cruzada do próprio modelo indica as palavras.
+1. the span appears unchanged in the translation (names, numbers, "Table 3-2");
+2. the span, translated on its own, appears in the sentence;
+3. the model's own cross-attention points to the words.
 
-### 5. Reconstrução de PDF
+### 5. PDF reconstruction
 
-Só os glifos do texto são apagados. Imagens, fundos e desenhos ficam. A tradução é composta na mesma área: aperta a entrelinha primeiro, reduz a fonte só se preciso, e **nunca corta texto**. Fórmulas são recortes vetoriais da página original. No fim, cada página é renderizada e comparada com a original para achar sobreposição, texto fora da página ou mudança onde não deveria haver.
+Only the glyphs of the text are erased. Images, backgrounds and drawings stay. The translation is typeset in the same area: leading is tightened first, the font shrinks only if needed, and **text is never cut**. Formulas are vector clips of the original page. Finally, each page is rendered and compared with the original to find overlaps, text off the page or changes where there should be none.
 
-### 6. Execução
+### 6. Execution
 
-- **O modelo é convertido uma vez**, num notebook só de CPU, sem gastar cota de GPU.
-- **Todos os arquivos vão no mesmo lote**, para encher a GPU e reaproveitar frases repetidas.
-- **O batch cresce** enquanto sobra VRAM e cai pela metade se faltar.
-- **Cada bloco traduzido é salvo.** O processo para sozinho antes do limite de sessão do Kaggle e continua na seguinte.
+- **The model is converted once**, in a CPU-only notebook that uses no GPU quota.
+- **All files go in the same batch**, to fill the GPU and reuse repeated sentences.
+- **The batch size grows** while there is spare VRAM and halves if memory runs out.
+- **Every translated chunk is saved.** The job stops by itself before the Kaggle session limit and continues in the next session.
 
-## Decisões de projeto
+## Design decisions
 
-| Decisão | Por quê |
+| Decision | Why |
 |---|---|
-| NMT dedicado em vez de LLM | custo zero, saída reprodutível, milhares de tokens por segundo em GPU gratuita e nenhuma "melhoria" não pedida no texto. Em troca, menos fluência em trechos idiomáticos |
-| CTranslate2 FP16 | INT8 foi 52% mais rápido, mas mudou 16 de 84 frases na amostra. A tradução leva segundos, então não compensa |
-| Figuras de PDF são tudo ou nada | um gráfico com metade dos rótulos trocados confunde mais que um em inglês |
-| Revisão do modelo fixada por commit | o mesmo comando dá o mesmo resultado amanhã |
-| Editar o XML do Office direto | bibliotecas de alto nível descartam o que não conhecem |
+| Dedicated NMT instead of an LLM | no cost, reproducible output, thousands of tokens per second on a free GPU and no unrequested "improvements" to the text. The price is less fluency in idiomatic passages |
+| CTranslate2 FP16 | INT8 was 52% faster but changed 16 of 84 sentences in the sample. Translation takes seconds, so it is not worth it |
+| PDF figures are all or nothing | a chart with half its labels replaced is more confusing than one in English |
+| Model revision pinned by commit | the same command gives the same result tomorrow |
+| Editing Office XML directly | high-level libraries can drop what they do not understand |
 
-## Números
+## Numbers
 
-Medidos no Kaggle (2× T4), num livro técnico de 991 páginas, com 161 páginas com imagens:
+Measured on Kaggle (2× T4) with a 991-page technical book, 161 of whose pages contain images:
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| Palavras | 167 mil |
-| Tempo total de processamento | **5 min 26 s** |
-| Só a tradução | 55 s (cerca de 6.700 tokens/s) |
-| Sentenças refeitas pela verificação | 1.013 de 13.637 traduzidas |
-| Trechos mantidos no original por segurança | 1 |
-| Links perdidos | 0 (se o alinhamento falha, o link vai para a posição proporcional) |
-| Páginas com sobreposição ou texto cortado | 0 (checagem automática) |
-| Pico de memória | 1,3 GB de RAM · 761 MB de VRAM por GPU |
+| Words | 167k |
+| Total processing time | **5 min 26 s** |
+| Translation only | 55 s (about 6,700 tokens/s) |
+| Sentences redone by verification | 1,013 of 13,637 translated |
+| Segments kept in the original for safety | 1 |
+| Links lost | 0 (if alignment fails, the link goes to the proportional position) |
+| Pages with overlapping or cut text | 0 (automated check) |
+| Peak memory | 1.3 GB of RAM · 761 MB of VRAM per GPU |
 
-Somando fila, instalação e envio do Kaggle, a espera foi de cerca de 7 minutos. A cota gratuita na conta usada é de 30 horas de GPU por semana.
+Including Kaggle's queue, setup and transfers, the wait was about 7 minutes. The free quota on the account used is 30 GPU hours per week.
 
-Não há aqui nota de qualidade (BLEU, COMET), porque não existe tradução de referência desse livro. No FLORES-101, a [ficha do modelo](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-pt) reporta BLEU 50,4 para inglês → português.
+There is no quality score here (BLEU, COMET), because no reference translation of that book exists. On FLORES-101, the [model card](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-pt) reports BLEU 50.4 for English → Portuguese.
 
-## Privacidade
+## Privacy
 
-- Seus arquivos vão para um dataset **privado** na **sua** conta do Kaggle, com nomes neutros (`f0.bin`). O nome original não sai da sua máquina.
-- A credencial é lida só pela biblioteca oficial do Kaggle, e todo upload passa por uma checagem que bloqueia arquivos com cara de chave.
-- Os arquivos **continuam** no seu Kaggle até você rodar `translate-anything clean`.
-- Para material confidencial, use `--backend local`.
+- Your files go to a **private** dataset in **your** Kaggle account, under neutral names (`f0.bin`). The original file name never leaves your machine.
+- The credential is read only by the official Kaggle library, and every upload goes through a check that blocks files that look like keys.
+- Files **stay** in your Kaggle account until you run `translate-anything clean`.
+- For confidential material, use `--backend local`.
 
-## Personalizar
+## Customizing
 
-**Terminologia:** edite [`glossaries/en-pt.json`](translate_anything/glossaries/en-pt.json), ou crie um arquivo `origem-destino.json` para outro par.
+**Terminology:** edit [`glossaries/en-pt.json`](translate_anything/glossaries/en-pt.json), or create a `source-target.json` file for another pair.
 
 ```json
 "benchmark": {"use": "benchmark", "plural": "benchmarks", "accept": ["benchmark"]}
 ```
 
-**Novo formato:** implemente `extract` e `rebuild` em `translate_anything/formats/` e registre a extensão em `formats/__init__.py`. Segmentação, proteção, verificação, cache e estilos vêm prontos.
+**New format:** implement `extract` and `rebuild` in `translate_anything/formats/` and register the extension in `formats/__init__.py`. Segmentation, protection, verification, caching and styles come for free.
 
-**Novo idioma:** acrescente um modelo OPUS-MT em `LANGUAGE_PAIRS`, no `config.py`.
+**New language:** add an OPUS-MT model to `LANGUAGE_PAIRS` in `config.py`.
 
 ```
 translate_anything/
-├── cli.py            comandos
-├── pipeline.py       lote: extrai, traduz, reconstrói, relata
-├── core/             segmentação, tradução, verificação, cache
-├── formats/          um adaptador por formato
-│   └── pdf/          parser, layout, OCR, composição, validação
-├── kaggle/           envio, notebooks, acompanhamento, retomada
-└── glossaries/       terminologia por par de idiomas
+├── cli.py            commands
+├── pipeline.py       batch: extract, translate, rebuild, report
+├── core/             segmentation, translation, verification, cache
+├── formats/          one adapter per format
+│   └── pdf/          parser, layout, OCR, typesetting, validation
+├── kaggle/           upload, notebooks, monitoring, resuming
+└── glossaries/       terminology per language pair
 ```
 
 ```bash
@@ -275,22 +275,22 @@ git clone https://github.com/teuzowebdeveloper9/translate-anything && cd transla
 pip install -e '.[dev]' && pytest
 ```
 
-Os testes não precisam de rede, GPU nem modelo.
+The tests need no GPU and no model. The first run downloads the Noto fonts.
 
-## Limitações
+## Limitations
 
-- **É tradução automática.** Expressões idiomáticas saem literais às vezes (*vanilla decoder* já virou "decodificador de baunilha"). Revise antes de publicar.
-- **Fontes em PDF:** textos em Times, Arial e Courier (ou Liberation) mantêm o desenho. Outras fontes são trocadas pela equivalente mais próxima, com serifa, sem serifa ou monoespaçada, porque o PDF embute só as letras usadas e faltariam os acentos.
-- **Código e texto monoespaçado** em PDF ficam no original, de propósito.
-- **Figuras densas** e texto manuscrito, rotacionado ou sobre foto não são traduzidos. No livro acima, a maioria das figuras ficou em inglês.
-- **Títulos de artigos citados** entre aspas e com link ficam no original.
-- **PowerPoint e Excel:** o texto traduzido pode ficar maior que a caixa ou a coluna. Revise o visual.
-- Plurais ICU em JSON e YAML são preservados e listados no relatório, sem tradução.
+- **This is machine translation.** Idioms sometimes come out literally (*vanilla decoder* once became "decodificador de baunilha", as in the flavor). Review before publishing.
+- **Fonts in PDFs:** text in Times, Arial and Courier (or Liberation) keeps its look. Other fonts are replaced by the closest match (serif, sans or monospaced), because PDFs usually embed only the letters they use and the accented ones would be missing.
+- **Code and monospaced text** in PDFs stay in the original language, on purpose.
+- **Dense figures** and handwritten, rotated or photo-overlaid text are not translated. In the book above, most figures stayed in English.
+- **Titles of cited papers** that are quoted and linked stay in the original language.
+- **PowerPoint and Excel:** translated text may outgrow its box or column. Check the visual result.
+- ICU plurals in JSON and YAML are kept and listed in the report, untranslated.
 
-## Direitos autorais
+## Copyright
 
-Traduza o que é seu, o que está em domínio público ou licenciado para isso, ou para estudo pessoal quando a lei do seu país permitir. A tradução de uma obra protegida é obra derivada: não a redistribua sem autorização.
+Translate what is yours, what is in the public domain or licensed for it, or for personal study where your country's law allows it. A translation of a protected work is a derivative work: do not redistribute it without permission.
 
-## Licença
+## License
 
-[AGPL-3.0](LICENSE), a mesma do PyMuPDF. Os modelos OPUS-MT são da Universidade de Helsinque, sob CC-BY 4.0 ou Apache 2.0 conforme o par (`translate-anything languages`).
+[AGPL-3.0](LICENSE), like PyMuPDF. The OPUS-MT models come from the University of Helsinki, under CC-BY 4.0 or Apache 2.0 depending on the pair (`translate-anything languages`).

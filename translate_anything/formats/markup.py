@@ -1,4 +1,4 @@
-"""HTML, XHTML, EPUB, XLIFF e OpenDocument (ODT, ODP, ODS)."""
+"""HTML, XHTML, EPUB, XLIFF and OpenDocument (ODT, ODP, ODS)."""
 from __future__ import annotations
 
 import copy
@@ -24,7 +24,7 @@ XLIFF_RULES = Rules(inline={"g", "mrk", "pc"}, opaque={"x", "bx", "ex", "ph", "b
 
 
 def xml_parser() -> etree.XMLParser:
-    """Sem entidades externas nem rede: os arquivos de entrada não são confiáveis."""
+    """No external entities, no network: input files are untrusted."""
     return etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False, recover=False)
 
 
@@ -34,7 +34,7 @@ def dump_xml(root) -> bytes:
 
 
 class AttributeSlots:
-    """Textos que ficam em atributos (alt, title...) ou em nós simples."""
+    """Text living in attributes (alt, title...) or plain nodes."""
 
     def __init__(self, h: Handler) -> None:
         self.h, self.slots = h, []
@@ -106,7 +106,7 @@ class HtmlHandler(Handler):
 
 class EpubHandler(Handler):
     label = "EPUB"
-    unit = "capítulo"
+    unit = "chapter"
 
     def extract(self):
         self.trees = {}
@@ -114,7 +114,7 @@ class EpubHandler(Handler):
         with open_zip(self.path) as z:
             names = set(z.namelist())
             if "META-INF/encryption.xml" in names and b"http://www.idpf.org/2008/embedding" not in z.read("META-INF/encryption.xml"):
-                raise ValueError("EPUB protegido por DRM")
+                raise ValueError("DRM-protected EPUB")
             box = etree.fromstring(z.read("META-INF/container.xml"), xml_parser())
             opf_name = next(e.get("full-path") for e in box.iter() if local(e) == "rootfile")
             opf = etree.fromstring(z.read(opf_name), xml_parser())
@@ -132,11 +132,11 @@ class EpubHandler(Handler):
                     continue
                 try:
                     root = etree.fromstring(z.read(name), xml_parser())
-                except etree.XMLSyntaxError:  # entidades HTML (&nbsp;) sem DTD
+                except etree.XMLSyntaxError:  # HTML entities (&nbsp;) without a DTD
                     text = z.read(name).decode("utf-8", "replace")
                     text = re.sub(r"&(?!(?:amp|lt|gt|quot|apos|#\w+);)(\w+);", lambda m: html.fromstring(f"<p>&{m[1]};</p>").text or "", text)
                     root = etree.fromstring(text.encode(), etree.XMLParser(resolve_entities=False, no_network=True, recover=True))
-                    self.issues.append({"type": "xhtml_reparado", "page": loc, "arquivo": name})
+                    self.issues.append({"type": "xhtml_repaired", "page": loc, "file": name})
                 self.trees[name] = root
                 if local(root) == "ncx":
                     for t in root.iter():
@@ -196,7 +196,7 @@ class XliffHandler(Handler):
                 continue
             tgt = next((c for c in unit if local(c) == "target"), None)
             if tgt is not None and "".join(tgt.itertext()).strip():
-                continue  # respeita o que já foi traduzido por alguém
+                continue  # respect existing human translations
             if tgt is not None:
                 unit.remove(tgt)
             tgt = copy.deepcopy(src)

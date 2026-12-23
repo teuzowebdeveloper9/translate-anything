@@ -1,4 +1,4 @@
-"""Pipeline: vários arquivos, um motor, um cache. É o mesmo código no Kaggle e na máquina local.
+"""Pipeline: many files, one engine, one cache. The same code runs on Kaggle and locally.
 
     python -m translate_anything.pipeline --config job.json --input DIR --model DIR --out DIR
 """
@@ -29,24 +29,24 @@ def rss_mb() -> int:
 
 
 def benchmark(model_dir: Path, cfg: JobConfig, sample: list[str], work: Path) -> dict:
-    """FP16 x INT8 nas mesmas frases: velocidade e concordância das traduções."""
+    """FP16 vs INT8 on the same sentences: speed and agreement."""
     res, outs = {}, {}
     for ct in ("float16", "int8_float16"):
         db = work / f"bench_{ct}.sqlite"
         db.unlink(missing_ok=True)
         ck = Checkpoint(db)
         e = Engine(model_dir, cfg, ck, ct)
-        e._run(sample[:8])  # aquecimento
+        e._run(sample[:8])  # warm-up
         t = time.time()
         got = e._run(sample)
         dt = time.time() - t
         outs[ct] = [detok(r.hypotheses[0])[0] for r in got]
-        res[ct] = {"segundos": round(dt, 2), "sentencas_s": round(len(sample) / dt, 1),
-                   "score_medio": round(sum(r.scores[0] for r in got) / len(got), 4)}
+        res[ct] = {"seconds": round(dt, 2), "sentences_per_s": round(len(sample) / dt, 1),
+                   "mean_score": round(sum(r.scores[0] for r in got) / len(got), 4)}
         ck.close()
         db.unlink()
         del e
-    res["identicas"] = f"{sum(a == b for a, b in zip(*outs.values()))}/{len(sample)}"
+    res["identical"] = f"{sum(a == b for a, b in zip(*outs.values()))}/{len(sample)}"
     return res
 
 
@@ -54,26 +54,26 @@ def run(cfg: JobConfig, inputs: Path, model_dir: Path, out: Path, device: str = 
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
     ckpt = Checkpoint(out / "checkpoint.sqlite")
-    say(f"{len(cfg.files)} arquivo(s) | cache inicial: {ckpt.count()} sentenças")
+    say(f"{len(cfg.files)} file(s) | initial cache: {ckpt.count()} sentences")
 
-    # 1. extração -------------------------------------------------------------------
+    # 1. extraction -------------------------------------------------------------------
     results: list[dict] = []
     handlers = []
     for i, f in enumerate(cfg.files):
-        entry = {"arquivo": f.stored, "status": "ok", "ocorrencias": []}
+        entry = {"file": f.stored, "status": "ok", "issues": []}
         results.append(entry)
         try:
             h = open_handler(inputs / f.stored, cfg, f.ext, f.pages)
             paras = h.extract()
-        except Exception as e:  # noqa: BLE001 - um arquivo ruim não derruba o lote
-            entry.update(status="erro", erro=f"{type(e).__name__}: {e}"[:300])
-            say(f"ERRO ao ler {f.stored}{f.ext}: {entry['erro']}")
+        except Exception as e:  # noqa: BLE001 - one bad file must not sink the batch
+            entry.update(status="error", error=f"{type(e).__name__}: {e}"[:300])
+            say(f"ERROR reading {f.stored}{f.ext}: {entry['error']}")
             continue
-        entry.update(formato=h.label, unidade=h.unit, trechos=len(paras), palavras=sum(len(p.text.split()) for p in paras))
+        entry.update(format=h.label, unit=h.unit, segments=len(paras), words=sum(len(p.text.split()) for p in paras))
         handlers.append((i, f, h, entry))
-        say(f"lido {f.stored}{f.ext} ({h.label}): {len(paras)} trechos, {entry['palavras']} palavras")
+        say(f"read {f.stored}{f.ext} ({h.label}): {len(paras)} segments, {entry['words']} words")
 
-    # 2. tradução: todos os arquivos juntos, para lotes cheios e terminologia única -------
+    # 2. translation: all files together, for full batches and consistent terminology -------
     glossary = Glossary(cfg.glossary_path)
     jobs, owner = [], {}
     for i, _, h, _ in handlers:
@@ -92,14 +92,14 @@ def run(cfg: JobConfig, inputs: Path, model_dir: Path, out: Path, device: str = 
         del probe
     engine = Engine(model_dir, cfg, ckpt, device=device)
     engine.deadline = t0 + cfg.time_budget_s
-    say(f"motor: {engine.device} x{engine.replicas} {engine.compute_type}")
+    say(f"engine: {engine.device} x{engine.replicas} {engine.compute_type}")
     tr = DocumentTranslator(engine, glossary, collect_acronyms(jobs))
     tt = time.time()
     try:
         done = tr.translate(jobs)
     except TimeBudgetExceeded:
         ckpt.close()
-        say("limite de tempo atingido: checkpoint salvo")
+        say("time budget reached: checkpoint saved")
         (out / "report.json").write_text(json.dumps({"status": "incomplete"}))
         return {"status": "incomplete"}
     t_translate = time.time() - tt
@@ -108,56 +108,56 @@ def run(cfg: JobConfig, inputs: Path, model_dir: Path, out: Path, device: str = 
         i, pid = owner[key]
         per_file[i][pid] = runs
 
-    # 3. reconstrução e validação ---------------------------------------------------------
+    # 3. rebuild and validation ---------------------------------------------------------
     for i, f, h, entry in handlers:
         t = time.time()
         target = out / f"{f.stored}.out{f.ext}"
         try:
             h.rebuild(per_file[i], target)
             h.validate(target)
-            say(f"pronto {f.stored}{f.ext} em {time.time() - t:.1f}s")
+            say(f"done {f.stored}{f.ext} in {time.time() - t:.1f}s")
         except Exception as e:  # noqa: BLE001
             target.unlink(missing_ok=True)
-            entry.update(status="erro", erro=f"{type(e).__name__}: {e}"[:300])
-            say(f"ERRO ao reconstruir {f.stored}{f.ext}: {entry['erro']}")
+            entry.update(status="error", error=f"{type(e).__name__}: {e}"[:300])
+            say(f"ERROR rebuilding {f.stored}{f.ext}: {entry['error']}")
             traceback.print_exc()
-        entry["ocorrencias"] = h.issues + [
+        entry["issues"] = h.issues + [
             {k: v for k, v in q.items() if k != "id"} for q in tr.issues if owner.get(q.get("id", ""), (None,))[0] == i]
     ckpt.close()
 
     tokens = engine.stats["source_tokens"]
     summary = {
-        "status": "complete", "par": f"{cfg.source}->{cfg.target}", "modelo": cfg.pair.hf_model,
-        "tempo_s": {"total": round(time.time() - t0, 1), "traducao": round(t_translate, 1)},
-        "tokens_s": round(tokens / max(0.1, engine.stats["gpu_seconds"])) if tokens else None,
-        "memoria": {"ram_pico_mb": rss_mb(), "vram_pico_mb": engine.peak_vram},
-        "motor": {"dispositivo": engine.device, "gpus": engine.replicas, "compute_type": engine.compute_type, "batch_final": engine.batch, **engine.stats},
-        "benchmark_int8": bench, "arquivos": results,
+        "status": "complete", "pair": f"{cfg.source}->{cfg.target}", "model": cfg.pair.hf_model,
+        "time_s": {"total": round(time.time() - t0, 1), "translation": round(t_translate, 1)},
+        "tokens_per_s": round(tokens / max(0.1, engine.stats["gpu_seconds"])) if tokens else None,
+        "memory": {"peak_ram_mb": rss_mb(), "peak_vram_mb": engine.peak_vram},
+        "engine": {"device": engine.device, "gpus": engine.replicas, "compute_type": engine.compute_type, "final_batch": engine.batch, **engine.stats},
+        "benchmark_int8": bench, "files": results,
     }
     (out / "report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
-    say("resumo:", json.dumps({k: v for k, v in summary.items() if k not in ("arquivos", "benchmark_int8")}, ensure_ascii=False))
+    say("summary:", json.dumps({k: v for k, v in summary.items() if k not in ("files", "benchmark_int8")}, ensure_ascii=False))
     return summary
 
 
 def render_report(name: str, s: dict, entry: dict) -> str:
-    """Relatório legível de um arquivo."""
-    head = {k: s[k] for k in ("par", "modelo", "tempo_s", "motor", "benchmark_int8") if s.get(k)}
-    md = [f"# Relatório da tradução: {name}", "", f"Status: **{entry['status']}**" + (f" ({entry['erro']})" if entry.get("erro") else ""), "",
+    """Human-readable report for one file."""
+    head = {k: s[k] for k in ("par", "model", "time_s", "engine", "benchmark_int8") if s.get(k)}
+    md = [f"# Translation report: {name}", "", f"Status: **{entry['status']}**" + (f" ({entry['error']})" if entry.get("error") else ""), "",
           "```json", json.dumps(head, ensure_ascii=False, indent=2), "```", ""]
     by = collections.defaultdict(list)
-    for q in entry["ocorrencias"]:
+    for q in entry["issues"]:
         by[q["type"]].append(q)
     if not by:
-        md.append("Nenhuma ocorrência.")
+        md.append("No issues.")
     for kind, qs in sorted(by.items()):
         places = sorted({q["page"] for q in qs})
-        md += [f"## {kind} ({len(qs)})", "", f"{entry.get('unidade', 'seção').capitalize()}: {', '.join(map(str, places))}", ""]
-        if kind == "codigo_preservado":
+        md += [f"## {kind} ({len(qs)})", "", f"{entry.get('unit', 'section').capitalize()}: {', '.join(map(str, places))}", ""]
+        if kind == "code_kept":
             continue
         for q in qs[:200]:
             md.append(f"- {q['page']}: " + " | ".join(f"{k}: {v}" for k, v in q.items() if k not in ("type", "page")))
         if len(qs) > 200:
-            md.append(f"- ... mais {len(qs) - 200} no relatório JSON")
+            md.append(f"- ... and {len(qs) - 200} more")
         md.append("")
     return "\n".join(md) + "\n"
 

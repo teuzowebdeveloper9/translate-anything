@@ -1,4 +1,4 @@
-"""Markdown (CommonMark + GFM) e notebooks Jupyter."""
+"""Markdown (CommonMark + GFM) and Jupyter notebooks."""
 from __future__ import annotations
 
 import json
@@ -29,7 +29,7 @@ TABLE_RULE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 
 @dataclass
 class Piece:
-    """Texto literal ou trecho traduzível."""
+    """Literal text or translatable segment."""
 
     text: str
     pid: str | None = None
@@ -37,7 +37,7 @@ class Piece:
 
 
 class MarkdownText:
-    """Traduz um texto Markdown; reutilizado pelas células de notebooks."""
+    """Translates a Markdown text; reused by notebook cells."""
 
     def __init__(self, h: Handler, text: str, loc: int = 1) -> None:
         self.h, self.loc = h, loc
@@ -46,7 +46,7 @@ class MarkdownText:
         self.pieces: list[Piece] = []
         self._blocks(text.split("\n"))
 
-    # ----------------------------------------------------------------- blocos
+    # ----------------------------------------------------------------- blocks
     def _blocks(self, lines: list[str]) -> None:
         i, n = 0, len(lines)
         if n and lines[0].strip() == "---":  # front matter
@@ -172,7 +172,7 @@ class MarkdownText:
                 out.append(opaque(str(len(self.opaques) - 1)))
         plain(text[pos:])
 
-    # ----------------------------------------------------------------- escrita
+    # ----------------------------------------------------------------- writing
     def render(self, done: Done) -> str:
         return "".join(p.text if p.pid is None else self._emit(keep_edges(p.text, done.get(p.pid, [])) or None, p) for p in self.pieces)
 
@@ -194,7 +194,7 @@ class MarkdownText:
             while k < min(len(open_), len(chain)) and open_[k] == chain[k]:
                 k += 1
             gap = ""
-            if len(open_) > k:  # marcadores precisam encostar no texto
+            if len(open_) > k:  # markers must touch the text
                 gap = out[len(out.rstrip()):]
                 out = out.rstrip() + "".join(c for _, c in reversed(open_[k:])) + gap
             if len(chain) > k:
@@ -223,7 +223,7 @@ class MarkdownHandler(Handler):
 
 class NotebookHandler(Handler):
     label = "Jupyter"
-    unit = "célula"
+    unit = "cell"
 
     def extract(self):
         text, _, _ = read_text(self.path)

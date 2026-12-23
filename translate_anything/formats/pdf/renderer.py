@@ -1,4 +1,4 @@
-"""Reconstrói o PDF: apaga só o texto original e compõe a tradução no mesmo lugar."""
+"""Rebuilds the PDF: erases only the original text and typesets the translation in the same place."""
 from __future__ import annotations
 
 import re
@@ -26,15 +26,15 @@ def _load(path: str) -> pymupdf.Font:
 
 @cache
 def font_chain(family: str, bold: bool, italic: bool) -> tuple[tuple[str, str], ...]:
-    """(apelido, arquivo) em ordem de preferência. Liberation é métrica-compatível com
-    Times/Arial/Courier; Noto cobre os glifos que faltarem."""
+    """(alias, file) in order of preference. Liberation is metric-compatible with
+    Times/Arial/Courier; Noto covers missing glyphs."""
     sfx = SUFFIX[(bold, italic)]
     names = [f"Liberation{family}-{sfx}", f"Noto{family if family == 'Mono' else family}-{sfx}",
              f"NotoSans{'Mono' if family == 'Mono' else ''}-{sfx}", f"NotoSans-{sfx}", "NotoSans-Regular",
              "NotoSansMono-Regular", "NotoSansMath-Regular", "NotoSansSymbols2-Regular"]
     seen = [(re.sub(r"\W", "", n), str(FONT_DIR / f"{n}.ttf")) for n in dict.fromkeys(names) if (FONT_DIR / f"{n}.ttf").exists()]
     if not seen:
-        raise FileNotFoundError(f"Nenhuma fonte em {FONT_DIR}")
+        raise FileNotFoundError(f"No fonts in {FONT_DIR}")
     return tuple(seen)
 
 
@@ -61,10 +61,10 @@ class Glyph:
 
 @dataclass
 class Word:
-    """Unidade indivisível para quebra de linha."""
+    """Unbreakable unit for line breaking."""
 
     glyphs: list[Glyph]
-    space: bool = False  # há espaço depois
+    space: bool = False  # followed by a space
     space_run: int = 0
 
 
@@ -121,7 +121,7 @@ def to_words(runs: list[Run]) -> list[Word]:
 
 
 class Composer:
-    """Quebra de linha com ajuste progressivo: entrelinha, depois corpo. Nunca trunca."""
+    """Line breaking with progressive fitting: leading first, then font size. Never truncates."""
 
     def __init__(self, runs: list[Run], min_scale: float) -> None:
         self.runs, self.words, self.min_scale = runs, to_words(runs), min_scale
@@ -136,7 +136,7 @@ class Composer:
         return advance(" ", pick(" ", _family(st), st.bold, st.italic)[1]) * st.size
 
     def break_lines(self, widths, scale: float) -> list[LineOut] | None:
-        """widths(i) = largura da linha i. None se alguma palavra não couber."""
+        """widths(i) = width of line i. None if some word does not fit."""
         lines, cur, width, gap = [], [], 0.0, 0.0
         for k, w in enumerate(self.words):
             ww = self._w1[k] * scale
@@ -153,7 +153,7 @@ class Composer:
         return lines
 
     def split_unbreakable(self, limit: float) -> None:
-        """URLs maiores que a coluna: permite quebra entre caracteres."""
+        """URLs wider than the column: allow breaks between characters."""
         out = []
         for w in self.words:
             acc, part = 0.0, []
@@ -170,7 +170,7 @@ class Composer:
         self._s1 = [self._space(w) for w in out]
 
     def fit(self, regions: list[Region]):
-        """Retorna (linhas por região, entrelinha, escala, coube?)."""
+        """Returns (lines per region, leading, scale, did it fit?)."""
         size = self.size
         orig = min(max(r.pitch, size * MIN_LEADING) for r in regions)
         desc = size * 0.24
@@ -213,7 +213,7 @@ class Composer:
                     if got := attempt(scale, pt, full):
                         return got, pt, scale, scale >= self.min_scale
             scale -= 0.02
-        # último recurso: mantém todo o conteúdo mesmo ultrapassando a área
+        # last resort: keep all the content even if it exceeds the area
         self.split_unbreakable(max(10.0, min(r.right - r.left for r in regions)))
         lines = self.break_lines(lambda i: max(12.0, regions[-1].right - regions[-1].left), 0.45) or []
         return [[] for _ in regions[:-1]] + [lines], size * 0.45 * MIN_LEADING, 0.45, False
@@ -225,10 +225,10 @@ class Renderer:
         self.report = Report()
         self._atoms: dict[int, pymupdf.Document] = {}
 
-    # --------------------------------------------------------------- remoção
+    # --------------------------------------------------------------- erasing
     @staticmethod
     def erase(page: pymupdf.Page, regions: list[tuple[Paragraph, Region]]) -> None:
-        """Remove os glifos e os vetores presos ao texto (sublinhado, fundo de código)."""
+        """Removes glyphs and the vectors attached to the text (underlines, code backgrounds)."""
         if not regions:
             return
         for link in page.get_links():
@@ -238,11 +238,11 @@ class Renderer:
                         pymupdf.Rect(reg.bbox) + (-3, -3, 3, 3)).contains(mid):
                     page.delete_link(link)
                     break
-        # passo 1: só vetores (sublinhados e fundos de código), sem tocar em nenhum glifo
+        # step 1: vectors only (underlines and code backgrounds), without touching any glyph
         rects = [pymupdf.Rect(it[1]) for g in page.get_drawings() for it in g["items"] if it[0] == "re"]
         for g in page.get_drawings():
             if g["rect"].height <= 2.2:
-                w = (g.get("width") or 0) if g["type"] != "f" else 0  # traço: a espessura não entra no retângulo
+                w = (g.get("width") or 0) if g["type"] != "f" else 0  # stroke: its width is not part of the rectangle
                 rects.append(g["rect"] + (-w, -w, w, w))
         found = False
         for p, reg in regions:
@@ -259,16 +259,16 @@ class Renderer:
         if found:
             page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, text=pymupdf.PDF_REDACT_TEXT_NONE,
                                   graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED)
-        # passo 2: só os glifos
+        # step 2: glyphs only
         for p, reg in regions:
             for x0, y0, x1, y1 in reg.lines:
                 h = y1 - y0
                 page.add_redact_annot(pymupdf.Rect(x0 - 0.5, y0 + 0.22 * h, x1 + 0.5, y1 - 0.2 * h), fill=False, cross_out=False)
         page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
 
-    # ------------------------------------------------------------ composição
+    # ------------------------------------------------------------ typesetting
     def _atom_source(self, pno: int) -> pymupdf.Document:
-        """Cópia da página contendo só as fórmulas, para não poluir o texto pesquisável."""
+        """Copy of the page containing only formulas, so the searchable text stays clean."""
         if pno not in self._atoms:
             doc = pymupdf.open()
             doc.insert_pdf(self.src, from_page=pno, to_page=pno, links=False, annots=False)
@@ -287,18 +287,18 @@ class Renderer:
         return self._atoms[pno]
 
     def draw(self, doc: pymupdf.Document, items: list[tuple[Paragraph, list[Run]]]) -> None:
-        """Compõe os parágrafos (que podem ocupar mais de uma página)."""
+        """Typesets the paragraphs (which may span more than one page)."""
         shapes: dict[int, pymupdf.Shape] = {}
         links: list[tuple[int, pymupdf.Rect, str]] = []
         atoms: list[tuple[int, pymupdf.Rect, Atom]] = []
         for p, runs in items:
             if not any(r.text.strip() for r in runs):
-                self.report.add("traducao_vazia", p.regions[0].page, texto=p.text)
+                self.report.add("empty_translation", p.regions[0].page, text=p.text)
                 continue
             comp = Composer(runs, self.min_scale)
             per_region, pitch, scale, ok = comp.fit(p.regions)
             if not ok:
-                self.report.add("fonte_muito_reduzida", p.regions[0].page, escala=round(scale, 2), texto=p.text[:160])
+                self.report.add("font_shrunk_too_much", p.regions[0].page, scale=round(scale, 2), text=p.text[:160])
             for k, (reg, lines) in enumerate(zip(p.regions, per_region)):
                 if not lines:
                     continue
@@ -313,15 +313,15 @@ class Renderer:
             try:
                 doc[pno].insert_link({**deserialize_link(data), "from": rect})
             except (ValueError, KeyError, RuntimeError) as e:
-                self.report.add("link_nao_recriado", pno, erro=type(e).__name__)
+                self.report.add("link_not_recreated", pno, error=type(e).__name__)
 
     def _fit_label(self, it, text: str):
-        """(linhas, corpo, fonte, retângulo ocupado) ou None se não couber com folga."""
+        """(lines, size, font, occupied rectangle), or None if it does not fit comfortably."""
         avail, box = pymupdf.Rect(it.room), pymupdf.Rect(it.bbox)
         f = pick("a", "Sans", it.bold, False)
         face = _load(f[1])
         longest = max(it.rows, key=len)
-        natural = it.size * box.width / max(1.0, face.text_length(longest, it.size))  # fontes condensadas
+        natural = it.size * box.width / max(1.0, face.text_length(longest, it.size))  # condensed fonts
         size = min(it.size, max(natural * 1.05, it.size * 0.65))
         floor = size * 0.72
         extra = max(0.0, avail.width - box.width * 1.5) / 2
@@ -348,8 +348,8 @@ class Renderer:
         return None
 
     def draw_image_text(self, doc: pymupdf.Document, items) -> list:
-        """Cobre rótulos rasterizados com a cor de fundo local e escreve a tradução por cima (a imagem
-        não é alterada). Cada figura é tudo-ou-nada; devolve os rótulos efetivamente trocados."""
+        """Covers raster labels with the local background color and writes the translation on top (the image
+        itself is not modified). Each figure is all-or-nothing; returns the labels actually replaced."""
         figures: dict[int, list] = {}
         for it, text in items:
             figures.setdefault(it.figure, []).append((it, text.strip()))
@@ -357,16 +357,16 @@ class Renderer:
         for group in figures.values():
             todo = [(it, t) for it, t in group if t.lower() != it.text.strip().lower()]
             fits = [(it, t, self._fit_label(it, t)) for it, t in todo]
-            why = "tradução não coube" if any(not f for *_, f in fits) else None
+            why = "translation did not fit" if any(not f for *_, f in fits) else None
             if not why:
                 keep = [pymupdf.Rect(it.bbox) for it, t in group if t.lower() == it.text.strip().lower()]
                 boxes = [f[3] | pymupdf.Rect(it.bbox) for it, _, f in fits]
                 for i, r in enumerate(boxes):
                     if any((r & o).get_area() > 0.5 for o in boxes[i + 1:] + keep):
-                        why = "rótulos muito próximos"
+                        why = "labels too close together"
                         break
             if why:
-                self.report.add("figura_mantida_no_original", group[0][0].page, motivo=why, rotulos=[it.text for it, _ in group])
+                self.report.add("figure_kept", group[0][0].page, reason=why, labels=[it.text for it, _ in group])
                 continue
             for it, t, (lines, size, f, r) in fits:
                 shape = doc[it.page].new_shape()
@@ -389,7 +389,7 @@ class Renderer:
             if p.align == "center":
                 x = (page.rect.width - line.width) / 2
             y = reg.baseline + i * pitch
-            segs: list[list] = []  # [run, fonte, texto, x0, x1]
+            segs: list[list] = []  # [run, font, text, x0, x1]
             for w_i, w in enumerate(line.words):
                 glyphs = list(w.glyphs)
                 if w.space and w_i < len(line.words) - 1:
@@ -414,7 +414,7 @@ class Renderer:
 
     @staticmethod
     def _paint(shape, pno, segs, runs, y, scale, links) -> None:
-        for run, f, text, x0, x1 in segs:  # fundos primeiro
+        for run, f, text, x0, x1 in segs:  # backgrounds first
             if run is not None and (bg := runs[run].style.background) and text.strip():
                 size = runs[run].style.size * scale
                 shape.draw_rect(pymupdf.Rect(x0 - 2, y - size * 0.95, x1 + 2, y + size * 0.32))
@@ -425,7 +425,7 @@ class Renderer:
                 continue
             st = runs[run].style
             size = st.size * scale
-            rise = max(-0.3 * size, min(st.rise * scale, 0.42 * size))  # não invade a linha de cima
+            rise = max(-0.3 * size, min(st.rise * scale, 0.42 * size))  # does not run into the line above
             color = pymupdf.sRGB_to_pdf(st.color)
             if text.strip():
                 shape.insert_text((x0, y - rise), text, fontname=f[0], fontfile=f[1], fontsize=size, color=color)

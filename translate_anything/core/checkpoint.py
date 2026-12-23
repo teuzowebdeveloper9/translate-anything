@@ -1,4 +1,4 @@
-"""Cache de traduções e checkpoints em SQLite (WAL): sobrevive a quedas e a novas sessões."""
+"""Translation cache and checkpoints in SQLite (WAL): survives crashes and new sessions."""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,7 @@ class Checkpoint:
         return json.loads(r[0]), r[1], att
 
     def put_many(self, rows) -> None:
-        """rows: (key, texto, tokens, score, atenção)."""
+        """rows: (key, text, tokens, score, attention)."""
         with self.db:
             for key, src, tokens, score, att in rows:
                 q = np.clip(np.asarray(att) * 255, 0, 255).astype(np.uint8)

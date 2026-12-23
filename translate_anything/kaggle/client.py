@@ -1,7 +1,7 @@
-"""Cliente fino sobre a API oficial do Kaggle.
+"""Thin client over the official Kaggle API.
 
-A biblioteca `kaggle` lê sozinha a credencial de ~/.kaggle (access_token ou
-kaggle.json). Este módulo nunca lê, copia nem imprime o conteúdo dela.
+The `kaggle` library reads the credential from ~/.kaggle by itself (access_token or
+kaggle.json). This module never reads, copies or prints its contents.
 """
 from __future__ import annotations
 
@@ -22,27 +22,27 @@ class KaggleError(RuntimeError):
 
 
 def assert_no_secrets(folder: Path) -> None:
-    """Última barreira antes de qualquer upload."""
+    """Last barrier before any upload."""
     for f in folder.rglob("*"):
         if not f.is_file():
             continue
         if f.name in SECRET_NAMES:
-            raise KaggleError(f"Upload bloqueado: {f.name} parece ser uma credencial")
+            raise KaggleError(f"Upload blocked: {f.name} looks like a credential")
         if f.stat().st_size < 5_000_000 and SECRET_RE.search(f.read_bytes()):
-            raise KaggleError(f"Upload bloqueado: {f.name} contém algo parecido com uma chave")
+            raise KaggleError(f"Upload blocked: {f.name} contains something that looks like a key")
 
 
 class KaggleClient:
     def __init__(self) -> None:
         if not any((KAGGLE_DIR / n).exists() for n in ("access_token", "kaggle.json")):
-            raise KaggleError(f"Nenhuma credencial em {KAGGLE_DIR}. Gere em kaggle.com/settings")
+            raise KaggleError(f"No credential in {KAGGLE_DIR}. Create one at kaggle.com/settings")
         from kaggle.api.kaggle_api_extended import KaggleApi
 
         self.api = KaggleApi()
         self.api.authenticate()
         self.user = self.api.get_config_value("username")
         if not self.user:
-            raise KaggleError("Não foi possível identificar o usuário da credencial")
+            raise KaggleError("Could not identify the credential's user")
 
     # ---------------------------------------------------------------- dataset
     def dataset_exists(self, ref: str) -> bool:
@@ -51,7 +51,7 @@ class KaggleClient:
         return any(str(d.ref) == ref for d in found)
 
     def upload_dataset(self, slug: str, title: str, files: dict[str, Path]) -> str:
-        """Cria ou atualiza um dataset SEMPRE privado."""
+        """Creates or updates a dataset, ALWAYS private."""
         ref = f"{self.user}/{slug}"
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -73,10 +73,10 @@ class KaggleClient:
             try:
                 if "ready" in str(self.api.dataset_status(ref)).lower():
                     return ref
-            except Exception:  # noqa: BLE001 - 403/404 enquanto o Kaggle processa
+            except Exception:  # noqa: BLE001 - 403/404 while Kaggle processes it
                 pass
             time.sleep(8)
-        raise KaggleError("Dataset não ficou pronto em 30 min")
+        raise KaggleError("Dataset was not ready within 30 min")
 
     # ----------------------------------------------------------------- kernel
     def push_notebook(self, slug: str, source: Path, *, gpu: bool, datasets: list[str] = (),
@@ -110,7 +110,7 @@ class KaggleClient:
     def log_lines(self, ref: str) -> list[str]:
         try:
             raw = self.api.kernels_logs(ref) or ""
-        except Exception:  # noqa: BLE001 - log ainda indisponível
+        except Exception:  # noqa: BLE001 - log not available yet
             return []
         try:
             return "".join(e.get("data", "") for e in json.loads(raw)).splitlines()
@@ -118,22 +118,22 @@ class KaggleClient:
             return raw.splitlines()
 
     def wait(self, ref: str, poll_s: int = 10, marker: str = "[ta]") -> None:
-        """Acompanha até o fim, imprimindo as linhas de progresso do pipeline."""
+        """Follows the run to the end, printing the pipeline's progress lines."""
         seen, last, errors = 0, None, 0
         while True:
             try:
                 state, msg = self.status(ref)
                 errors = 0
-            except Exception as e:  # noqa: BLE001 - rede instável não pode matar o monitor
+            except Exception as e:  # noqa: BLE001 - a flaky network must not kill the monitor
                 errors += 1
                 if errors > 15:
-                    raise KaggleError(f"Sem contato com o Kaggle: {type(e).__name__}") from e
+                    raise KaggleError(f"Lost contact with Kaggle: {type(e).__name__}") from e
                 time.sleep(poll_s)
                 continue
             if state != last:
                 print(f"[kaggle] {ref}: {state}", flush=True)
                 last = state
-            lines = list(dict.fromkeys(ln for ln in self.log_lines(ref) if marker in ln))  # o papermill duplica a saída
+            lines = list(dict.fromkeys(ln for ln in self.log_lines(ref) if marker in ln))  # papermill duplicates the output
             for ln in lines[seen:]:
                 print(ln, flush=True)
             seen = max(seen, len(lines))
@@ -141,7 +141,7 @@ class KaggleClient:
                 return
             if state in {"error", "cancel_acknowledged", "cancel_requested"}:
                 tail = "\n".join(self.log_lines(ref)[-40:])
-                raise KaggleError(f"Execução terminou em '{state}'. {msg}\n{tail}")
+                raise KaggleError(f"Run ended as '{state}'. {msg}\n{tail}")
             time.sleep(poll_s)
 
     def download_output(self, ref: str, dest: Path, pattern: str | None = None) -> list[Path]:
@@ -154,14 +154,14 @@ class KaggleClient:
             if not token:
                 return [Path(f) for f in files]
 
-    # -------------------------------------------------------------- manutenção
+    # -------------------------------------------------------------- maintenance
     def quota(self) -> list[tuple[str, str]]:
         q = self.api.quota_view().gpu_quota
         used, total = (t.total_seconds() / 3600 for t in (q.time_used, q.total_time_allowed))
-        return [("gpu", f"{total - used:.1f} h livres de {total:.0f} h na semana")]
+        return [("gpu", f"{total - used:.1f} h left of {total:.0f} h this week")]
 
     def owned(self, prefix: str, keep_models: bool = True) -> list[tuple[str, str]]:
-        """Só itens do próprio usuário cujo slug começa exatamente com o prefixo da ferramenta."""
+        """Only the user's own items whose slug starts exactly with the tool's prefix."""
         out = []
         for kind, fetch in (("dataset", lambda p: self.api.dataset_list(mine=True, search=prefix, page=p)),
                             ("notebook", lambda p: self.api.kernels_list(mine=True, search=prefix, page=p, page_size=100))):
@@ -176,7 +176,7 @@ class KaggleClient:
     def delete(self, kind: str, ref: str) -> None:
         owner, slug = ref.split("/")
         if owner != self.user or not slug.startswith("ta-"):
-            raise KaggleError(f"recusado: {ref} não foi criado por esta ferramenta")
+            raise KaggleError(f"refused: {ref} was not created by this tool")
         if kind == "dataset":
             self.api.dataset_delete(owner, slug, no_confirm=True)
         else:

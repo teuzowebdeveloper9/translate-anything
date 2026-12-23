@@ -1,4 +1,4 @@
-"""PDF: extração, OCR, reconstrução no mesmo layout e validação visual."""
+"""PDF: extraction, OCR, same-layout reconstruction and visual validation."""
 from __future__ import annotations
 
 import collections
@@ -23,22 +23,22 @@ def say(*a) -> None:
 
 class PdfHandler(Handler):
     label = "PDF"
-    unit = "página"
+    unit = "page"
 
     def extract(self) -> list[Paragraph]:
         cfg, src = self.cfg, pymupdf.open(self.path, filetype="pdf")
         if src.needs_pass:
-            raise ValueError("PDF protegido por senha")
+            raise ValueError("password-protected PDF")
         self.src = src
         self.numbers = [n - 1 for n in self.pages if 0 < n <= len(src)] if self.pages else list(range(len(src)))
         if not self.numbers:
-            raise ValueError("nenhuma das páginas pedidas existe no arquivo")
+            raise ValueError("none of the requested pages exist in the file")
         chosen, prev, figures = set(self.numbers), None, 0
         paras: list[Paragraph] = []
         self.image_items: list[ocr.ImageText] = []
         has_ocr = ocr.available()
         if not has_ocr:
-            self.issues.append({"type": "ocr_indisponivel", "page": 0})
+            self.issues.append({"type": "ocr_unavailable", "page": 0})
         t0 = time.time()
         for i, n in enumerate(self.numbers):
             page = src[n]
@@ -52,25 +52,25 @@ class PdfHandler(Handler):
             scanned = text_length(page) < 30 and area > 0.7
             if raw.images and has_ocr and cfg.translate_images:
                 if n == 0 and scanned and len(src) > 1:
-                    self.issues.append({"type": "capa_preservada", "page": 1})
+                    self.issues.append({"type": "cover_kept", "page": 1})
                 else:
                     for r in ([page.rect] if scanned else raw.images):
                         figures += 1
                         self._figure(page, pymupdf.Rect(r), scanned, figures)
             elif scanned:
-                self.issues.append({"type": "pagina_digitalizada_sem_ocr", "page": n + 1})
+                self.issues.append({"type": "scanned_page_without_ocr", "page": n + 1})
             if (i + 1) % 100 == 0 or i + 1 == len(self.numbers):
                 rate = (i + 1) / max(1e-6, time.time() - t0)
-                say(f"extração {i + 1}/{len(self.numbers)} páginas | {rate:.1f} pág/s | restam {(len(self.numbers) - i - 1) / rate:.0f}s")
+                say(f"extraction {i + 1}/{len(self.numbers)} pages | {rate:.1f} pages/s | eta {(len(self.numbers) - i - 1) / rate:.0f}s")
             if i % 50 == 0:
                 pymupdf.TOOLS.store_shrink(100)
         self.text = [p for p in paras if p.kind == "text"]
         self.kept = collections.Counter(p.kind for p in paras)
         for p in paras:
             if p.kind == "code":
-                self.issues.append({"type": "codigo_preservado", "page": p.page, "texto": p.text[:100]})
+                self.issues.append({"type": "code_kept", "page": p.page, "text": p.text[:100]})
             elif p.kind == "formula" and len(p.text) > 60 and any(r.atom is None for r in p.runs):
-                self.issues.append({"type": "paragrafo_com_formula_mantido", "page": p.page, "texto": p.text[:200]})
+                self.issues.append({"type": "formula_paragraph_kept", "page": p.page, "text": p.text[:200]})
         style = Style(font="ocr", size=10)
         self.labels = [Paragraph(id=f"ocr{i}", kind="ocr", runs=[Run(text=it.text, style=style)], loc=it.page + 1) for i, it in enumerate(self.image_items)]
         self.toc = [] if self.pages else src.get_toc(simple=False)
@@ -83,14 +83,14 @@ class PdfHandler(Handler):
         try:
             got = ocr.read_region(page, rect, self.cfg.ocr_language, self.cfg.ocr_dpi, scanned=scanned, skipped=skipped)
         except (RuntimeError, OSError) as e:
-            self.issues.append({"type": "ocr_falhou", "page": page.number + 1, "erro": str(e)[:120]})
+            self.issues.append({"type": "ocr_failed", "page": page.number + 1, "error": str(e)[:120]})
             return
         for i, it in enumerate(got):
-            it.figure = number * 1000 + i if scanned else number * 1000  # em página digitalizada cada bloco é independente
-        # figura densa ou mal lida: traduzir só parte dela confunde mais do que ajuda
+            it.figure = number * 1000 + i if scanned else number * 1000  # on scanned pages each block is independent
+        # dense or poorly read figure: translating only part of it confuses more than it helps
         if got and not scanned and (len(got) > self.cfg.max_figure_labels or len(skipped) > 0.25 * len(got)):
-            self.issues.append({"type": "figura_mantida_no_original", "page": page.number + 1, "motivo": "densa ou OCR incerto",
-                                "rotulos": [it.text for it in got] + [q["texto"] for q in skipped]})
+            self.issues.append({"type": "figure_kept", "page": page.number + 1, "reason": "dense or uncertain OCR",
+                                "labels": [it.text for it in got] + [q["text"] for q in skipped]})
         else:
             self.image_items += got
             self.issues += skipped
@@ -112,7 +112,7 @@ class PdfHandler(Handler):
         for i in range(0, len(items), 400):
             rend.draw(dst, items[i:i + 400])
             if len(items) > 400:
-                say(f"composição {min(i + 400, len(items))}/{len(items)} parágrafos")
+                say(f"typesetting {min(i + 400, len(items))}/{len(items)} paragraphs")
         self.drawn = rend.draw_image_text(dst, [(it, "".join(r.text for r in done[p.id])) for it, p in zip(self.image_items, self.labels)])
         self.issues += rend.report.issues
         for i, _ in enumerate(self.toc):

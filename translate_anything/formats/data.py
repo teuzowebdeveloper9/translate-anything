@@ -1,4 +1,4 @@
-"""Arquivos de localização e dados: JSON, YAML, PO/POT e .properties."""
+"""Localization and data files: JSON, YAML, PO/POT and .properties."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ ICU = re.compile(r"\{\s*\w+\s*,\s*(?:plural|select|selectordinal)\s*,")
 
 
 class TreeHandler(Handler):
-    """Percorre dicionários e listas; só valores que parecem linguagem natural são traduzidos."""
+    """Walks dicts and lists; only values that look like natural language are translated."""
 
     unit = "item"
 
@@ -25,7 +25,7 @@ class TreeHandler(Handler):
                 self.walk(v, name)
             elif isinstance(v, str) and translatable(v) and not is_token(v) and name.lower() not in SKIP_KEYS:
                 if ICU.search(v):
-                    self.issues.append({"type": "icu_preservado", "page": len(self.slots) + 1, "chave": str(k), "texto": v[:160]})
+                    self.issues.append({"type": "icu_kept", "page": len(self.slots) + 1, "key": str(k), "text": v[:160]})
                     continue
                 self.slots.append((node, k, self.add_text(v, len(self.slots) + 1)))
 
@@ -59,7 +59,7 @@ class YamlHandler(TreeHandler):
     def extract(self):
         from ruamel.yaml import YAML
 
-        self.yaml = YAML()  # round-trip: mantém comentários, aspas e ordem; não instancia objetos
+        self.yaml = YAML()  # round-trip: keeps comments, quotes and order; does not instantiate objects
         self.yaml.preserve_quotes = True
         self.yaml.width = 4096
         text, self.enc, self.eol = read_text(self.path)
@@ -79,7 +79,7 @@ class YamlHandler(TreeHandler):
 
 class PoHandler(Handler):
     label = "gettext"
-    unit = "entrada"
+    unit = "entry"
 
     def extract(self):
         import polib
@@ -92,7 +92,7 @@ class PoHandler(Handler):
                 if not any(e.msgstr_plural.values()):
                     self.slots.append((e, 0, self.add_text(e.msgid, i)))
                     self.slots.append((e, 1, self.add_text(e.msgid_plural, i)))
-            elif not e.msgstr:  # não mexe no que já foi traduzido por alguém
+            elif not e.msgstr:  # leave existing human translations alone
                 self.slots.append((e, None, self.add_text(e.msgid, i)))
         return self.paragraphs
 
@@ -107,7 +107,7 @@ class PoHandler(Handler):
             else:
                 e.msgstr_plural[n] = text
             if "fuzzy" not in e.flags:
-                e.flags.append("fuzzy")  # sinaliza tradução automática à espera de revisão
+                e.flags.append("fuzzy")  # flags machine translation awaiting review
         self.po.metadata["Language"] = self.locale.replace("-", "_")
         self.po.metadata.setdefault("Content-Type", "text/plain; charset=UTF-8")
         self.po.metadata.setdefault("Plural-Forms", "nplurals=2; plural=(n > 1);" if self.cfg.target in ("pt", "fr") else "nplurals=2; plural=(n != 1);")
@@ -116,7 +116,7 @@ class PoHandler(Handler):
 
 class PropertiesHandler(Handler):
     label = "Java properties"
-    unit = "linha"
+    unit = "line"
 
     def extract(self):
         text, self.enc, self.eol = read_text(self.path)

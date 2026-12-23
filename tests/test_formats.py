@@ -1,4 +1,4 @@
-"""Ida e volta de cada formato com um tradutor falso (MAIÚSCULAS): estrutura tem de sobreviver."""
+"""Round trip of every format with a fake translator (UPPERCASE): the structure must survive."""
 import json
 import zipfile
 
@@ -165,7 +165,7 @@ def test_xlsx_keeps_tables_and_formulas_valid(tmp_path):
     w = xl.load_workbook(out).active
     assert [c.value for c in w[1]][:4] == ["Name", "Status", None, "FREE TEXT"] and w["A2"].value == "BLUE CAR"
     assert w["B2"].value == "done now" and w["E1"].value == '=IF(B2="done now",1,0)'
-    assert {q["type"] for q in h.issues} == {"celula_preservada"}
+    assert {q["type"] for q in h.issues} == {"cell_kept"}
 
 
 def test_odt(tmp_path):
@@ -207,7 +207,7 @@ def test_json(tmp_path):
     out, h = text_case(tmp_path, "a.json", json.dumps(src, indent=4))
     got = json.loads(out)
     assert got["id"] == "some words" and got["home"]["list"] == ["TWO WORDS", "https://a.io"] and got["home"]["n"] == 3
-    assert got["home"]["p"] == src["home"]["p"] and h.issues[0]["type"] == "icu_preservado" and '\n    "id"' in out
+    assert got["home"]["p"] == src["home"]["p"] and h.issues[0]["type"] == "icu_kept" and '\n    "id"' in out
 
 
 def test_yaml_keeps_comments(tmp_path):
@@ -243,7 +243,7 @@ def test_xml_entities_are_not_expanded(tmp_path):
 def test_image_requires_ocr_or_works(tmp_path):
     from translate_anything.formats.pdf import ocr
     if ocr.available():
-        pytest.skip("coberto pelo teste no Kaggle")
+        pytest.skip("covered by the Kaggle run")
     p = tmp_path / "a.png"
     p.write_bytes(b"x")
     with pytest.raises(RuntimeError):
@@ -277,7 +277,7 @@ def test_one_bad_file_does_not_stop_the_batch(tmp_path, monkeypatch):
     (tmp_path / "f1.bin").write_text("{broken")
     cfg = JobConfig(files=[JobFile(stored="f0.bin", ext=".txt"), JobFile(stored="f1.bin", ext=".json")])
     r = pl.run(cfg, tmp_path, tmp_path, tmp_path / "o")
-    assert [e["status"] for e in r["arquivos"]] == ["ok", "erro"] and (tmp_path / "o" / "f0.bin.out.txt").read_text() == "HELLO THERE"
+    assert [e["status"] for e in r["files"]] == ["ok", "error"] and (tmp_path / "o" / "f0.bin.out.txt").read_text() == "HELLO THERE"
 
 
 def test_markdown_admonition_survives(tmp_path):

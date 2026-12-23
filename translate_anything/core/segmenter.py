@@ -1,4 +1,4 @@
-"""Parágrafo -> unidades de tradução com proteção de conteúdo e mapa de estilos."""
+"""Paragraph -> translation units, with content protection and a style map."""
 from __future__ import annotations
 
 import json
@@ -29,11 +29,11 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 @dataclass
 class Unit:
-    """Uma sentença (ou trecho) pronta para o modelo."""
+    """A sentence (or fragment) ready for the model."""
 
-    text: str  # texto original, sem placeholders
-    styles: list[int]  # índice do run de origem, por caractere
-    lead: str = ""  # espaços que antecedem a unidade
+    text: str  # original text, without placeholders
+    styles: list[int]  # source run index, per character
+    lead: str = ""  # whitespace before the unit
     lead_run: int = 0
     translate: bool = True
     upper: bool = False
@@ -43,18 +43,18 @@ class Unit:
 @dataclass
 class Prepared:
     source: str
-    slots: list[tuple[str, int, list[int] | None]]  # conteúdo final, run de origem e, se misto, run por caractere
-    spans: list[tuple[int, int, int]]  # (início, fim, run) no texto preparado
+    slots: list[tuple[str, int, list[int] | None]]  # final content, source run and, if mixed, run per character
+    spans: list[tuple[int, int, int]]  # (start, end, run) in the prepared text
 
 
 @lru_cache(maxsize=4)
 def _segmenter(lang: str) -> pysbd.Segmenter:
-    # o PySBD não tem português; as regras do espanhol (abreviações, pontuação) são as mais próximas
+    # PySBD has no Portuguese; the Spanish rules (abbreviations, punctuation) are the closest
     return pysbd.Segmenter(language={"pt": "es"}.get(lang, lang), clean=False)
 
 
 def sentences(text: str, lang: str = "en") -> list[tuple[int, int]]:
-    """Intervalos [início, fim) cobrindo 100% do texto não vazio."""
+    """[start, end) ranges covering 100% of the non-blank text."""
     out, pos = [], 0
     for seg in _segmenter(lang).segment(text):
         core = seg.strip()
@@ -63,10 +63,10 @@ def sentences(text: str, lang: str = "en") -> list[tuple[int, int]]:
             continue
         out.append((i, i + len(core)))
         pos = i + len(core)
-    if not out or text[pos:].strip():  # o segmentador perdeu algo: não arrisca
+    if not out or text[pos:].strip():  # the segmenter lost something: play it safe
         start = len(text) - len(text.lstrip())
         return [(start, len(text.rstrip()))]
-    # não separa fragmentos minúsculos ("1.", "e.g.")
+    # do not split off tiny fragments ("1.", "e.g.")
     merged = [out[0]]
     for a, b in out[1:]:
         pa, pb = merged[-1]
@@ -78,7 +78,7 @@ def sentences(text: str, lang: str = "en") -> list[tuple[int, int]]:
 
 
 def split_long(text: str, a: int, b: int, count, limit: int) -> list[tuple[int, int]]:
-    """Quebra trechos acima do limite de tokens em pontuação e, em último caso, em espaço."""
+    """Splits text above the token limit at punctuation or, as a last resort, at a space."""
     if count(text[a:b]) <= limit or b - a < 40:
         return [(a, b)]
     mid = (a + b) // 2
@@ -101,7 +101,7 @@ def build_units(p: Paragraph, count, limit: int, lang: str = "en") -> list[Unit]
         owner += [i] * len(r.text)
     link_chars = sum(len(r.text) for r in p.runs if r.style.link)
     if link_chars > 0.45 * len(text) and len(p.runs) > 1:
-        # índice e sumários: cada entrada é um termo independente
+        # indexes and tables of contents: each entry is an independent term
         ranges, pos = [], 0
         for r in p.runs:
             m = re.search(r"\w.*\w|\w", r.text, re.S)
@@ -109,12 +109,12 @@ def build_units(p: Paragraph, count, limit: int, lang: str = "en") -> list[Unit]
                 ranges.append((pos + m.start(), pos + m.end()))
             pos += len(r.text)
     else:
-        # chamadas de nota (sobrescritos) não podem grudar no ponto final nem confundir o segmentador
+        # note references (superscripts) must not stick to the full stop or confuse the segmenter
         clean = "".join(" " if _is_note(p.runs[o]) else c for c, o in zip(text, owner))
         ranges = [s for a, b in sentences(clean, lang) for s in split_long(text, a, b, count, limit)]
     units, pos = [], 0
     for a, b in ranges + [(len(text), len(text))]:
-        if a > pos:  # tudo que fica entre unidades é preservado literalmente
+        if a > pos:  # everything between units is kept verbatim
             units.append(Unit(text[pos:a], owner[pos:a], translate=False))
         if b > a:
             t = text[a:b]
@@ -137,14 +137,14 @@ class Glossary:
         self.rx = [(re.compile(rf"(?<![\w-]){re.escape(k)}(s?)(?![\w-])", re.I), v) for k, v in self.terms]
 
     def normalize(self, text: str) -> str:
-        """Grafias de Portugal que escapam do modelo -> português do Brasil."""
+        """Target-language spelling fixes, e.g. European -> Brazilian Portuguese."""
         for rx, v in self.spelling:
             text = rx.sub(lambda m: m.expand(v)[:1].upper() + m.expand(v)[1:] if m.group(0)[0].isupper() else m.expand(v), text)
         return text
 
     @staticmethod
     def typography(runs: list[Run], source: str) -> None:
-        """Aspas curvas e travessões só quando o original os usa."""
+        """Curly quotes and em dashes only when the original uses them."""
         curly, dash = "“" in source or "”" in source, "—" in source
         prev = " "
         for r in runs:
@@ -158,11 +158,11 @@ class Glossary:
                 out += c
                 prev = c
             if dash and r is runs[0] and source.lstrip().startswith("—"):
-                out = re.sub(r"^(\s*)- ?", r"\1—", out)  # travessão de atribuição ou de diálogo
+                out = re.sub(r"^(\s*)- ?", r"\1—", out)  # attribution or dialogue dash
             r.text = re.sub(r"(?<=[^\s\d]) - (?=\S)", " — ", out) if dash else out
 
     def find(self, text: str) -> list[tuple[int, int, str, dict]]:
-        """Ocorrências sem sobreposição, com o termo mais longo vencendo."""
+        """Non-overlapping matches; the longest term wins."""
         used, out = [False] * len(text), []
         for rx, v in self.rx:
             if v.get("only_short") and len(text.split()) > 3:
@@ -181,7 +181,7 @@ class Glossary:
 
 def prepare(u: Unit, runs: list[Run], known_word, acronyms: set[str], *, glossary: Glossary | None = None,
             protect_numbers: bool = False) -> Prepared:
-    """Substitui o que não pode ser alterado por XQn, que o modelo copia intacto."""
+    """Replaces what must not change with XQn, which the model copies untouched."""
     text = u.text
     marks: list[tuple[int, int, str, int]] = []
     used = [False] * len(text)
@@ -191,18 +191,18 @@ def prepare(u: Unit, runs: list[Run], known_word, acronyms: set[str], *, glossar
             used[a:b] = [True] * (b - a)
             marks.append((a, b, content, run))
 
-    for m in re.finditer(r"\w+", text):  # W_AB, i^th: base e índice formam um símbolo só
+    for m in re.finditer(r"\w+", text):  # W_AB, i^th: base and index form a single symbol
         own = u.styles[m.start():m.end()]
         if len(set(own)) > 1 and len(own) <= 12 and any(runs[o].style.rise and not _is_note(runs[o]) for o in own) \
                 and not any(runs[o].atom or _is_note(runs[o]) for o in own):
             add(m.start(), m.end(), m.group(0), own[0])
     i = 0
-    while i < len(text):  # fórmulas e código inline
+    while i < len(text):  # formulas and inline code
         r = u.styles[i]
         j = i
         while j < len(text) and u.styles[j] == r:
             j += 1
-        cited = runs[r].style.link and re.match(r"\s*[“\"]", text[i:j])  # título de artigo citado fica no original
+        cited = runs[r].style.link and re.match(r"\s*[“\"]", text[i:j])  # titles of cited papers stay in the original language
         if text[i:j].strip() and (cited or runs[r].atom or runs[r].style.mono or _is_note(runs[r])):
             seg = text[i:j]
             a = i + len(seg) - len(seg.lstrip())
@@ -210,7 +210,7 @@ def prepare(u: Unit, runs: list[Run], known_word, acronyms: set[str], *, glossar
         i = j
     for m in PROTECT.finditer(text):
         add(m.start(), m.end(), m.group(0), u.styles[m.start()])
-    for m in re.finditer(r"\S+", text):  # caracteres fora do vocabulário virariam <unk>
+    for m in re.finditer(r"\S+", text):  # out-of-vocabulary characters would become <unk>
         if not any(used[m.start():m.end()]) and not all(known_word(w) for w in re.split("[—–]", m.group(0)) if w):
             add(m.start(), m.end(), m.group(0), u.styles[m.start()])
     if glossary:
@@ -226,19 +226,19 @@ def prepare(u: Unit, runs: list[Run], known_word, acronyms: set[str], *, glossar
     out, slots, owners, pos = "", [], [], 0
     for a, b, content, run in marks + [(len(text), len(text), "", 0)]:
         for c, o in zip(text[pos:a], u.styles[pos:a]):
-            c = " - " if c == "—" else "-" if c == "–" else c  # o modelo não conhece travessão
+            c = " - " if c == "—" else "-" if c == "–" else c  # the model does not know the em dash
             out += c
             owners += [o] * len(c)
         if b > a:
             tag = f"XQ{len(slots) + 1}"
-            if out and out[-1].isalnum():  # o placeholder precisa ser uma palavra isolada
+            if out and out[-1].isalnum():  # the placeholder must be a separate word
                 tag = " " + tag
             out += tag
             owners += [run] * len(tag)
             own = u.styles[a:b]
             slots.append((content, run, own if len(set(own)) > 1 and content == text[a:b] else None))
         pos = b
-    if u.upper:  # CAIXA ALTA degrada o modelo: traduz em minúsculas e reverte no fim
+    if u.upper:  # ALL CAPS degrades the model: translate in lowercase and restore at the end
         out = re.sub(r"[A-Z][A-Z’']+", lambda m: m.group(0) if m.group(0) in acronyms or m.group(0) == "XQ" else m.group(0).lower(), out)
         out = out[:1].upper() + out[1:]
     spans, i = [], 0

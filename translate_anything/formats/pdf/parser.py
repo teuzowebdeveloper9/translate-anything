@@ -1,4 +1,4 @@
-"""PDF -> linhas com estilo. A montagem de parágrafos fica em layout.py."""
+"""PDF -> styled lines. Paragraph assembly lives in layout.py."""
 from __future__ import annotations
 
 import json
@@ -24,10 +24,10 @@ class Line:
     bottom: float = 0.0
     in_table: bool = False
     cell: tuple | None = None
-    xs: list[list[float]] = field(default_factory=list)  # x inicial de cada caractere, por run
-    leads: bool = False  # marcador que introduz um item
-    starts: bool = False  # precedida por marcador desenhado (vetor)
-    indent: float = 0.0  # x do marcador que antecede a linha
+    xs: list[list[float]] = field(default_factory=list)  # starting x of each character, per run
+    leads: bool = False  # marker that introduces an item
+    starts: bool = False  # preceded by a drawn (vector) bullet
+    indent: float = 0.0  # x of the marker before the line
 
     @property
     def text(self) -> str:
@@ -40,7 +40,7 @@ class RawPage:
     width: float
     height: float
     lines: list[Line]
-    fills: list[tuple]  # (rect, cor) de retângulos preenchidos "altos"
+    fills: list[tuple]  # (rect, color) of "tall" filled rectangles
     images: list[pymupdf.Rect]
     links: list[dict] = field(default_factory=list)
 
@@ -76,15 +76,15 @@ def _overlap(a: pymupdf.Rect, b: pymupdf.Rect) -> float:
 
 
 def _find_link(r: pymupdf.Rect, underlined: bool, links: list[tuple[pymupdf.Rect, str, bool]]) -> str | None:
-    """Links de várias linhas têm um retângulo único que cobre também o texto vizinho.
-    Nesse caso só vale o texto sublinhado, e o menor retângulo vence."""
+    """Multi-line links have a single rectangle that also covers neighboring text.
+    In that case only underlined text counts, and the smallest rectangle wins."""
     mid = (r.tl + r.br) / 2
     hits = [(lr.get_area(), s) for lr, s, has_line in links if lr.contains(mid) and (underlined or not has_line)]
     return min(hits)[1] if hits else None
 
 
 def _coalesce(lines: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
-    """Sublinhados desenhados palavra a palavra viram uma linha só."""
+    """Underlines drawn word by word become a single line."""
     out: list[pymupdf.Rect] = []
     for r in sorted(lines, key=lambda r: (round(r.y0, 1), r.x0)):
         p = out[-1] if out else None
@@ -101,7 +101,7 @@ def text_length(page: pymupdf.Page) -> int:
 
 def _classify(ln: Line) -> str:
     if ln.kind == "marker":
-        return "marker"  # texto rotacionado: não é refluído
+        return "marker"  # rotated text: not reflowed
     chars = sum(len(r.text.strip()) for r in ln.runs)
     math = sum(len(r.text.strip()) for r in ln.runs if r.atom)
     if math > 0.6 * chars:
@@ -112,7 +112,7 @@ def _classify(ln: Line) -> str:
 
 
 def _splice(big: Line, sub: Line) -> None:
-    """Insere os runs de `sub` em `big` na posição horizontal correta."""
+    """Inserts the runs of `sub` into `big` at the right horizontal position."""
     x = sub.bbox[0]
     runs, xs, placed = [], [], False
     for r, cx in zip(big.runs, big.xs):
@@ -138,7 +138,7 @@ def _splice(big: Line, sub: Line) -> None:
 
 
 def _split_fraction(p: Line, q: Line) -> bool:
-    """`p` termina no numerador e `q` começa no denominador da mesma fração inline?"""
+    """Does `p` end in the numerator and `q` start in the denominator of the same inline fraction?"""
     a, b = p.runs[-1].atom, q.runs[0].atom
     tol = 9 if all(r.atom or not r.text.strip() for r in q.runs) else 1.5
     if not a or not b or abs(p.baseline - q.baseline) > tol or p.kind != "text" or q.kind != "text":
@@ -148,7 +148,7 @@ def _split_fraction(p: Line, q: Line) -> bool:
 
 
 def _belongs(p: Line, ln: Line) -> bool:
-    """`ln` é continuação horizontal, sobrescrito ou subscrito de `p`?"""
+    """Is `ln` a horizontal continuation, superscript or subscript of `p`?"""
     if p.kind != "text" or ln.kind != "text":
         return False
     gap = max(ln.bbox[0] - p.bbox[2], p.bbox[0] - ln.bbox[2])
@@ -158,12 +158,12 @@ def _belongs(p: Line, ln: Line) -> bool:
         return -1.5 <= gap <= 0.6 * p.size
     lo, hi = sorted((p.size, ln.size))
     if lo < 0.85 * hi and v > 0.25 * small:
-        return gap <= 0.3 * hi  # inclui o caso em que cai numa lacuna interna
+        return gap <= 0.3 * hi  # includes falling into an inner gap
     return -1.0 <= gap <= 0.3 * hi and v > 0.5 * small
 
 
 def _merge_touching(lines: list[Line]) -> list[Line]:
-    """Remonta linhas fragmentadas em torno de código inline, sobrescritos e subscritos."""
+    """Reassembles lines fragmented around inline code, superscripts and subscripts."""
     out = list(lines)
     changed = True
     while changed:
@@ -203,14 +203,14 @@ FOOTNOTE = re.compile(r"^\s*\d{1,3}\s*$")
 
 
 def _split_marker(ln: Line) -> list[Line]:
-    """Separa "1. ", "•" e números de nota: ficam intactos na página e só o texto é refluído."""
+    """Splits off "1. ", "•" and note numbers: they stay untouched and only the text is reflowed."""
     if ln.kind != "text":
         return [ln]
     m = MARKER.match(ln.text)
     note = len(ln.runs) > 1 and FOOTNOTE.match(ln.runs[0].text) and ln.runs[0].style.size < 0.85 * ln.size
     if not m and not note:
         return [ln]
-    if not note and re.match(r"\s*\d+\s", ln.text):  # "3 modelos..." é frase, não marcador
+    if not note and re.match(r"\s*\d+\s", ln.text):  # "3 models..." is a sentence, not a marker
         return [ln]
     text = ln.text
     cx = [x for run in ln.xs for x in run]
@@ -280,7 +280,7 @@ def parse_page(page: pymupdf.Page) -> RawPage:
                 mono = is_mono_font(font, flags)
                 bg = None
                 for fr, col in fills:
-                    # fundo que acompanha só este trecho (código inline)
+                    # background that belongs to this span only (inline code)
                     if fr.height < sp["size"] * 2 and fr.width < r.width + 12 and _overlap(r, fr) > 0.9 and fr.y0 <= base <= fr.y1:
                         bg = col
                 under = n > 0 and any(base - 0.5 <= t.y0 <= base + sp["size"] * 0.3 and _overlap(r, t) > 0.6 for t in thin)

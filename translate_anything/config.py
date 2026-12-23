@@ -1,4 +1,4 @@
-"""Configuração central: idiomas suportados, parâmetros do trabalho e pastas de estado."""
+"""Central configuration: supported languages, job parameters and state folders."""
 from __future__ import annotations
 
 import os
@@ -12,8 +12,8 @@ HOME = Path(os.environ.get("TRANSLATE_ANYTHING_HOME") or Path.home() / ".cache" 
 
 class LanguagePair(BaseModel):
     hf_model: str
-    revision: str  # commit fixado: o mesmo comando dá o mesmo resultado amanhã
-    target_prefix: str = ""  # token de idioma exigido por modelos com vários idiomas de destino
+    revision: str  # pinned commit: the same command gives the same result tomorrow
+    target_prefix: str = ""  # language token required by models with several target languages
     license: str = "cc-by-4.0"
 
 
@@ -37,15 +37,15 @@ LOCALE = {"pt": "pt-BR", "en": "en-US", "es": "es-ES", "fr": "fr-FR", "it": "it-
 
 
 class JobFile(BaseModel):
-    """Um arquivo do lote. O nome original nunca sai da máquina local."""
+    """One file in the batch. Its original name never leaves the local machine."""
 
-    stored: str  # nome neutro usado no Kaggle
+    stored: str  # neutral name used on Kaggle
     ext: str
-    pages: list[int] | None = None  # 1-based, só para PDF
+    pages: list[int] | None = None  # 1-based, PDF only
 
 
 class JobConfig(BaseModel):
-    """Configuração enviada ao Kaggle (nunca contém credenciais)."""
+    """Configuration sent to Kaggle (never contains credentials)."""
 
     source: str = "en"
     target: str = "pt"
@@ -54,7 +54,7 @@ class JobConfig(BaseModel):
     batch_size: int = 32
     beam_size: int = 4
     max_source_tokens: int = 200
-    time_budget_s: int = 8 * 3600  # para sozinho antes do limite de sessão do Kaggle
+    time_budget_s: int = 8 * 3600  # stops by itself before the Kaggle session limit
     ocr_dpi: int = 300
     translate_images: bool = True
     max_figure_labels: int = 14
@@ -67,7 +67,7 @@ class JobConfig(BaseModel):
             return LANGUAGE_PAIRS[(self.source, self.target)]
         except KeyError:
             known = ", ".join(f"{a}->{b}" for a, b in LANGUAGE_PAIRS)
-            raise ValueError(f"Par {self.source}->{self.target} não suportado. Disponíveis: {known}") from None
+            raise ValueError(f"Unsupported pair {self.source}->{self.target}. Available: {known}") from None
 
     @property
     def ocr_language(self) -> str:

@@ -1,4 +1,4 @@
-"""Registro de formatos. Para adicionar um: implemente `Handler` e acrescente a extensão aqui."""
+"""Format registry. To add one: implement `Handler` and register the extension here."""
 from __future__ import annotations
 
 from importlib import import_module

@@ -1,4 +1,4 @@
-"""Microsoft Office: DOCX, PPTX e XLSX, direto no XML para não perder nada que não seja texto."""
+"""Microsoft Office: DOCX, PPTX and XLSX, editing the XML directly so nothing but text changes."""
 from __future__ import annotations
 
 import copy
@@ -19,12 +19,12 @@ def tag(el) -> str:
 
 
 class RunRewriter:
-    """Parágrafos no modelo do Office: uma lista plana de runs `r` com propriedades `rPr` e texto `t`."""
+    """Paragraphs in the Office model: a flat list of runs `r` with properties `rPr` and text `t`."""
 
     def __init__(self, h: Handler) -> None:
         self.h = h
-        self.refs: list[tuple] = []  # (run original, invólucros)
-        self.plan: list[tuple] = []  # (âncora, elementos a remover, pid, texto)
+        self.refs: list[tuple] = []  # (original run, wrapper, key)
+        self.plan: list[tuple] = []  # (elements to replace, pid, text)
 
     @staticmethod
     def _plain(r) -> bool:
@@ -36,7 +36,7 @@ class RunRewriter:
             tag(c) in FLOATING or (tag(c) == "r" and self._plain(c)) for c in el) and any(tag(c) == "r" for c in el)
 
     def scan(self, p, loc: int) -> None:
-        cur: list = []  # (run do Office, invólucro ou None)
+        cur: list = []  # (Office run, wrapper or None)
         top: list = []
 
         def flush() -> None:
@@ -129,7 +129,7 @@ class OoxmlHandler(Handler):
         return self.paragraphs
 
     def language(self, name: str, data: bytes) -> bytes:
-        """Idioma do corretor ortográfico acompanha a tradução."""
+        """The spell-checker language follows the translation."""
         if name.endswith(".xml"):
             data = re.sub(rb'(<w:lang\b[^>]*?w:val=")[^"]*', rb"\g<1>" + self.locale.encode(), data)
             data = re.sub(rb'(<a:(?:rPr|endParaRPr|defRPr)\b[^>]*?\blang=")[^"]*', rb"\g<1>" + self.locale.encode(), data)
@@ -162,7 +162,7 @@ class PptxHandler(OoxmlHandler):
 
 class XlsxHandler(OoxmlHandler):
     label = "Excel"
-    unit = "planilha"
+    unit = "sheet"
 
     def parts(self, names):
         return [(n, 1) for n in names if re.fullmatch(r"xl/(sharedStrings|worksheets/sheet\d+|drawings/drawing\d+|charts/chart\d+)\.xml", n)]
@@ -171,9 +171,9 @@ class XlsxHandler(OoxmlHandler):
         with open_zip(self.path) as z:
             tables = [etree.fromstring(z.read(n), xml_parser()) for n in z.namelist() if re.fullmatch(r"xl/tables/table\d+\.xml", n)]
             formulas = b" ".join(z.read(n) for n in z.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
-        # o Excel considera corrompida a tabela cujo cabeçalho difere do nome da coluna
+        # Excel treats a table as corrupt when a header differs from its column name
         self.frozen = {e.get("name") for t in tables for e in t.iter() if tag(e) == "tableColumn"}
-        # textos comparados em fórmulas, listas de validação e critérios não podem mudar
+        # text compared in formulas, validation lists and criteria must not change
         for f in re.findall(rb"<(?:x14ac:)?(?:f|formula1|formula2|formula)\b[^>]*>([^<]*)<", formulas):
             for s in re.findall(r'"([^"]+)"', f.decode("utf-8", "replace").replace("&quot;", '"')):
                 self.frozen |= {s, *(q.strip() for q in s.split(","))}
@@ -185,10 +185,10 @@ class XlsxHandler(OoxmlHandler):
             if tag(e) in ("si", "is"):
                 text = "".join(t.text or "" for t in e.iter() if tag(t) == "t" and tag(t.getparent()) != "rPh")
                 if text in self.frozen:
-                    self.issues.append({"type": "celula_preservada", "page": 1, "texto": text, "motivo": "usada em tabela ou fórmula"})
+                    self.issues.append({"type": "cell_kept", "page": 1, "text": text, "reason": "used in a table or formula"})
                     continue
                 direct = [t for t in e if tag(t) == "t"]
-                if direct and len(direct) == 1:  # texto simples: trata como um run sem propriedades
+                if direct and len(direct) == 1:  # plain text: treat it as a run without properties
                     self.simple.append((direct[0], self.add_text(direct[0].text or "", 1))) if translatable(direct[0].text or "") else None
                 else:
                     out.append(e)

@@ -1,4 +1,4 @@
-"""Executa um trabalho no Kaggle: envia, acompanha, retoma e baixa."""
+"""Runs a job on Kaggle: upload, follow, resume and download."""
 from __future__ import annotations
 
 import hashlib
@@ -26,7 +26,7 @@ def log(*a) -> None:
 
 
 def build_bundle(cfg: JobConfig, dest: Path, *, fonts: bool = True) -> Path:
-    """Código + fontes + configuração. A extensão .bin impede o Kaggle de descompactar sozinho."""
+    """Code + fonts + configuration. The .bin extension keeps Kaggle from unpacking it."""
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(PACKAGE.rglob("*")):
             if f.is_file() and f.suffix in (".py", ".json"):
@@ -39,29 +39,29 @@ def build_bundle(cfg: JobConfig, dest: Path, *, fonts: bool = True) -> Path:
 
 
 def ensure_model(k: KaggleClient, cfg: JobConfig) -> str:
-    """Converte o modelo uma única vez, num kernel de CPU cuja saída é reaproveitada."""
+    """Converts the model only once, in a CPU kernel whose output is reused."""
     slug = f"ta-model-{cfg.source}-{cfg.target}"
     ref = f"{k.user}/{slug}"
     try:
         state, _ = k.status(ref)
-    except Exception:  # noqa: BLE001 - ainda não existe
+    except Exception:  # noqa: BLE001 - does not exist yet
         state = "missing"
     if state in ("queued", "running"):
         k.wait(ref)
     elif state != "complete":
-        log(f"convertendo {cfg.pair.hf_model} para CTranslate2 (só na primeira vez)")
+        log(f"converting {cfg.pair.hf_model} to CTranslate2 (first time only)")
         k.push_notebook(slug, model_notebook(cfg.pair.hf_model, cfg.pair.revision, cfg.pair.target_prefix, EXAMPLES[cfg.source]), gpu=False)
         k.wait(ref)
     return ref
 
 
 def local_model(cfg: JobConfig) -> Path:
-    """Modelo convertido em cache local; baixado da saída do kernel de conversão."""
+    """Locally cached converted model; downloaded from the conversion kernel's output."""
     dest = HOME / "models" / f"{cfg.source}-{cfg.target}"
     if not (dest / "ready").exists():
         k = KaggleClient()
         ref = ensure_model(k, cfg)
-        log("baixando o modelo convertido (só na primeira vez)")
+        log("downloading the converted model (first time only)")
         shutil.rmtree(dest, ignore_errors=True)
         k.download_output(ref, dest)
         found = next(dest.rglob("model.bin")).parent
@@ -85,21 +85,21 @@ def run_kaggle(files: list[Path], cfg: JobConfig, max_sessions: int = 5) -> tupl
     model_ref = ensure_model(k, cfg)
     files_ref = f"{k.user}/ta-files-{digest}"
     if not k.dataset_exists(files_ref):
-        log(f"enviando {len(files)} arquivo(s) para um dataset privado")
+        log(f"uploading {len(files)} file(s) to a private dataset")
         k.upload_dataset(f"ta-files-{digest}", f"ta-files-{digest}", {jf.stored: f for jf, f in zip(cfg.files, files)})
     for session in range(1, max_sessions + 1):
         with tempfile.TemporaryDirectory() as tmp:
             up = {"app.bin": build_bundle(cfg, Path(tmp) / "app.bin")}
             if ckpt.exists():
                 up["checkpoint.sqlite"] = ckpt
-            log(f"sessão {session}: enviando código e checkpoint")
+            log(f"session {session}: uploading code and checkpoint")
             job_ref = k.upload_dataset(f"ta-job-{digest}", f"ta-job-{digest}", up)
         nb = translate_notebook({p: version(p) for p in PINNED}, TESSERACT[cfg.source])
         t = time.time()
         ref = k.push_notebook(f"ta-run-{digest}", nb, gpu=True, datasets=[files_ref, job_ref], kernels=[model_ref], timeout_s=cfg.time_budget_s + 3600)
         time.sleep(10)
         k.wait(ref)
-        log(f"kernel levou {time.time() - t:.0f}s; baixando resultado")
+        log(f"kernel took {time.time() - t:.0f}s; downloading the result")
         shutil.rmtree(got, ignore_errors=True)
         k.download_output(ref, got)
         if (got / "checkpoint.sqlite").exists():
@@ -107,8 +107,8 @@ def run_kaggle(files: list[Path], cfg: JobConfig, max_sessions: int = 5) -> tupl
         report = json.loads((got / "report.json").read_text())
         if report["status"] == "complete":
             return report, got
-        log("trabalho incompleto; retomando do checkpoint em nova sessão")
-    raise KaggleError("número máximo de sessões atingido; rode de novo para continuar")
+        log("job incomplete; resuming from the checkpoint in a new session")
+    raise KaggleError("maximum number of sessions reached; run it again to continue")
 
 
 def run_local(files: list[Path], cfg: JobConfig) -> tuple[dict, Path]:

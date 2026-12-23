@@ -1,8 +1,8 @@
-"""Reescrita de texto com marcação aninhada em árvores XML/HTML.
+"""Rewrites text with nested markup in XML/HTML trees.
 
-Um contêiner (parágrafo, célula, item) vira uma sequência de `partes`: trechos traduzíveis e barreiras.
-Cada trecho é uma lista de runs cuja `ref` aponta para a cadeia de elementos inline que o envolvia, então
-negritos, links e afins podem mudar de posição na frase sem que nenhuma tag se perca.
+A container (paragraph, cell, item) becomes a sequence of `parts`: translatable segments and barriers.
+Each segment is a list of runs whose `ref` points to the chain of inline elements around it, so bold,
+links and the like can move within the sentence without losing any tag.
 """
 from __future__ import annotations
 
@@ -42,11 +42,11 @@ class InlineRewriter:
         self.h, self.rules = handler, rules
         self.chains: list[tuple] = [()]
         self.opaques: list = []
-        self.plan: list[tuple] = []  # (contêiner, partes)
+        self.plan: list[tuple] = []  # (container, parts)
 
-    # ---------------------------------------------------------------- leitura
+    # ---------------------------------------------------------------- reading
     def _is_inline(self, el) -> bool:
-        """Inline de verdade: nem ele nem os descendentes contêm blocos."""
+        """Truly inline: neither it nor its descendants contain blocks."""
         name = local(el)
         if name in self.rules.opaque or name == "#":
             return True
@@ -78,7 +78,7 @@ class InlineRewriter:
         out.append(run(text, self._ref(chain), link=bool(names & self.rules.link), note=bool(names & self.rules.note), emphasis=bool(chain)))
 
     def scan(self, el, loc: int) -> None:
-        """Percorre um elemento de bloco e agenda os trechos traduzíveis."""
+        """Walks a block element and schedules its translatable segments."""
         if not isinstance(el.tag, str) or local(el) in self.rules.skip or el.get("translate") == "no" \
                 or "notranslate" in (el.get("class") or "").split():
             return
@@ -106,7 +106,7 @@ class InlineRewriter:
         if any(isinstance(p, Segment) and p.pid for p in parts):
             self.plan.append((el, parts))
 
-    # ----------------------------------------------------------------- escrita
+    # ----------------------------------------------------------------- writing
     def apply(self, done: Done) -> None:
         for el, parts in self.plan:
             for c in list(el):
@@ -120,7 +120,7 @@ class InlineRewriter:
                     el.append(p)
 
     def _emit(self, parent, runs: list[Run]) -> None:
-        stack: list[tuple] = [(None, parent)]  # (elemento de origem, clone aberto)
+        stack: list[tuple] = [(None, parent)]  # (source element, open clone)
         used: set[int] = set()
 
         def put(text: str) -> None:
@@ -147,12 +147,12 @@ class InlineRewriter:
             k += 1
         del stack[k + 1:]
         for src in chain[k:]:
-            clone = copy.deepcopy(src)  # preserva prefixos de namespace, ao contrário de SubElement
+            clone = copy.deepcopy(src)  # keeps namespace prefixes, unlike SubElement
             for c in list(clone):
                 clone.remove(c)
             clone.text = clone.tail = None
             if id(src) in used:
-                clone.attrib.pop("id", None)  # um id não pode se repetir se o trecho foi dividido
+                clone.attrib.pop("id", None)  # an id must not repeat if the span was split
             stack[-1][1].append(clone)
             used.add(id(src))
             stack.append((src, clone))

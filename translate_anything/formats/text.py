@@ -1,4 +1,4 @@
-"""Texto puro, legendas (SRT, VTT) e tabelas (CSV, TSV)."""
+"""Plain text, subtitles (SRT, VTT) and tables (CSV, TSV)."""
 from __future__ import annotations
 
 import csv
@@ -10,11 +10,11 @@ from translate_anything.formats.base import Handler, keep_edges, read_text, tran
 
 
 class TxtHandler(Handler):
-    label = "Texto"
+    label = "Text"
 
     def extract(self):
         text, self.enc, self.eol = read_text(self.path)
-        self.parts: list[tuple] = []  # (literal,) ou (pid, original, largura, recuo)
+        self.parts: list[tuple] = []  # (literal,) or (pid, original, width, indent)
         for block in re.split(r"(\n[ \t]*(?:\n[ \t]*)+)", text):
             lines = block.split("\n")
             longest = max(map(len, lines))
@@ -22,7 +22,7 @@ class TxtHandler(Handler):
                 and not any(re.match(r"\s*(?:[-*•]|\d+[.)])\s", q) for q in lines[1:])
             if not translatable(block):
                 self.parts.append((block,))
-            elif wrapped:  # parágrafo com quebras manuais: junta, traduz e quebra de novo na mesma largura
+            elif wrapped:  # hard-wrapped paragraph: join, translate and wrap again at the same width
                 indent = re.match(r"\s*", lines[0])[0], re.match(r"\s*", lines[1])[0]
                 joined = " ".join(q.strip() for q in lines)
                 self.parts.append((self.add_text(joined), joined, longest, indent))
@@ -52,9 +52,9 @@ CUE_TAG = re.compile(r"<[^>]+>|\{[^}]*\}")
 
 
 class SubtitleHandler(Handler):
-    """Legendas: une a frase espalhada por várias cues, traduz inteira e redistribui."""
+    """Subtitles: joins a sentence spread over several cues, translates it whole and redistributes it."""
 
-    label = "Legenda"
+    label = "Subtitles"
     unit = "cue"
     MAX_JOIN = 4
     WIDTH = 42
@@ -92,7 +92,7 @@ class SubtitleHandler(Handler):
 
     @staticmethod
     def _wrap(body: list[str]) -> tuple[str, str]:
-        """Itálico/voz que envolve a cue inteira volta no fim."""
+        """Italics/voice tags wrapping the whole cue are restored at the end."""
         s = "\n".join(body).strip()
         m = re.match(r"^((?:<[^/][^>]*>|\{[^}]*\})+)", s)
         e = re.search(r"((?:</[^>]+>)+)$", s)
@@ -138,7 +138,7 @@ class SubtitleHandler(Handler):
 
 class CsvHandler(Handler):
     label = "CSV"
-    unit = "linha"
+    unit = "line"
 
     def extract(self):
         text, self.enc, self.eol = read_text(self.path)
@@ -151,7 +151,7 @@ class CsvHandler(Handler):
         csv.field_size_limit(10_000_000)
         self.rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=self.delimiter))
         head = self.rows[0] if len(self.rows) > 1 else []
-        first = 1 if head and all(re.fullmatch(r"[a-z][a-z0-9_.-]*|", c.strip()) for c in head) else 0  # cabeçalho usado como chave
+        first = 1 if head and all(re.fullmatch(r"[a-z][a-z0-9_.-]*|", c.strip()) for c in head) else 0  # header used as keys
         self.cells = [(i, j, self.add_text(v, i + 1)) for i, row in enumerate(self.rows) for j, v in enumerate(row)
                       if i >= first and translatable(v) and not is_token(v)]
         return self.paragraphs
@@ -167,6 +167,6 @@ class CsvHandler(Handler):
 
 
 def is_token(v: str) -> bool:
-    """Identificadores, URLs, caminhos, cores, datas e afins não são linguagem natural."""
+    """Identifiers, URLs, paths, colors, dates and the like are not natural language."""
     v = v.strip()
     return bool(re.fullmatch(r"\S*[_/@\\#=]\S*|\S*\d\S*|[a-z]+(?:[A-Z][a-z]*)+|\w+(?:[.:-]\w+)*\.\w+|[a-z]+(?:-[a-z]+){1,}|true|false|null|yes|no", v))

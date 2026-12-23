@@ -1,4 +1,4 @@
-"""Representação intermediária (IR) entre o parser, o tradutor e o renderizador."""
+"""Intermediate representation (IR) shared by the parsers, the translator and the renderers."""
 from __future__ import annotations
 
 from typing import Literal
@@ -18,17 +18,17 @@ class Style(BaseModel):
     mono: bool = False
     serif: bool = True
     underline: bool = False
-    ref: str = ""  # formatação de origem em formatos não-PDF (opaca para o tradutor)
+    ref: str = ""  # source formatting in non-PDF formats (opaque to the translator)
     background: tuple[float, float, float] | None = None
-    rise: float = 0.0  # sobrescrito (+) ou subscrito (-), em pontos
-    link: str | None = None  # destino serializado; reinserido na nova posição
+    rise: float = 0.0  # superscript (+) or subscript (-), in points
+    link: str | None = None  # serialized destination; reinserted at the new position
 
     def key(self) -> str:
         return self.model_dump_json()
 
 
 class Atom(BaseModel):
-    """Trecho opaco (fórmula inline): recortado do original, nunca traduzido."""
+    """Opaque fragment (inline formula): clipped from the original, never translated."""
 
     page: int
     bbox: BBox
@@ -43,17 +43,17 @@ class Run(BaseModel):
 
 
 class Region(BaseModel):
-    """Área de uma página ocupada por um parágrafo (que pode atravessar páginas)."""
+    """Area of a page taken by a paragraph (which may span pages)."""
 
     page: int
     bbox: BBox
     lines: list[BBox]
-    baseline: float  # da primeira linha
-    pitch: float  # entrelinha original
-    first_x: float  # início da primeira linha
-    left: float  # início das demais (difere em listas e notas)
-    right: float  # limite direito utilizável
-    bottom: float = 0.0  # limite inferior utilizável
+    baseline: float  # of the first line
+    pitch: float  # original leading
+    first_x: float  # start of the first line
+    left: float  # start of the others (differs in lists and notes)
+    right: float  # usable right limit
+    bottom: float = 0.0  # usable bottom limit
 
 
 class Paragraph(BaseModel):
@@ -61,7 +61,7 @@ class Paragraph(BaseModel):
     kind: Kind = "text"
     runs: list[Run]
     regions: list[Region] = []
-    loc: int = 0  # página, slide, planilha ou capítulo (1-based) quando não há regiões
+    loc: int = 0  # page, slide, sheet or chapter (1-based) when there are no regions
     align: Literal["left", "center"] = "left"
     in_table: bool = False
 

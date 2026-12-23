@@ -8,7 +8,7 @@ build/
 *.sqlite*
 *.report.md
 
-# documentos do usuário e resultados
+# user documents and results
 /input/
 /output/
 /storage/
@@ -16,7 +16,7 @@ build/
 /fonts/
 /notebooks/
 
-# credenciais
+# credentials
 kaggle.json
 access_token
 .env

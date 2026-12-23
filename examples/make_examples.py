@@ -1,4 +1,4 @@
-"""Gera um documento de exemplo por formato em examples/source/ (conteúdo original deste projeto).
+"""Builds one sample document per format in examples/source/ (original content made for this project).
 
     pip install -e '.[dev]' && python examples/make_examples.py
 """

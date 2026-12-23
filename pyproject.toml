@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "translate-anything"
 dynamic = ["version"]
-description = "Traduz documentos preservando a formatação, com tradução neural (OPUS-MT + CTranslate2) na GPU gratuita do Kaggle"
+description = "Translates whole documents while keeping their formatting, with neural translation (OPUS-MT + CTranslate2) on Kaggle's free GPU"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-or-later"

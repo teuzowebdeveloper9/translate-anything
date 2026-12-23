@@ -1,4 +1,4 @@
-"""Contrato de um formato: extrair parágrafos com estilo e reconstruir o arquivo com a tradução."""
+"""Format contract: extract styled paragraphs and rebuild the file with the translation."""
 from __future__ import annotations
 
 import re
@@ -16,10 +16,10 @@ Done = dict[str, list[Run]]
 
 
 class Handler(ABC):
-    """Um arquivo em tradução. `extract` e `rebuild` rodam no mesmo processo e podem guardar estado."""
+    """A file being translated. `extract` and `rebuild` run in the same process and may keep state."""
 
     label = ""
-    unit = "seção"  # o que `Paragraph.loc` conta
+    unit = "section"  # what `Paragraph.loc` counts
 
     def __init__(self, path: Path, ext: str, cfg: JobConfig, pages: list[int] | None = None) -> None:
         self.path, self.ext, self.cfg, self.pages = path, ext, cfg, pages
@@ -34,7 +34,7 @@ class Handler(ABC):
     def rebuild(self, done: Done, out: Path) -> None: ...
 
     def validate(self, out: Path) -> None:
-        """Verificações específicas; acrescenta em `self.issues`."""
+        """Format-specific checks; appends to `self.issues`."""
 
     def add(self, runs: list[Run], loc: int = 1) -> str:
         pid = f"s{len(self.paragraphs)}"
@@ -50,7 +50,7 @@ def run(text: str, ref: str = "", *, link: bool = False, code: bool = False, not
 
 
 def opaque(ref: str) -> Run:
-    """Elemento inline que o modelo só pode reposicionar (imagem, código, fórmula)."""
+    """Inline element the model may only move around (image, code, formula)."""
     return Run(text=OPAQUE, style=Style(font="x", size=10), atom=Atom(page=0, bbox=(0, 0, 0, 0), baseline=0, text=ref))
 
 
@@ -59,7 +59,7 @@ def translatable(text: str) -> bool:
 
 
 def read_text(path: Path) -> tuple[str, str, str]:
-    """(texto com \\n, codificação, fim de linha original)."""
+    """(text with \\n, encoding, original line ending)."""
     raw = path.read_bytes()
     for enc in ("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8", "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", "latin-1"):
         try:
@@ -72,7 +72,7 @@ def read_text(path: Path) -> tuple[str, str, str]:
 
 
 def write_text(path: Path, text: str, enc: str, eol: str) -> None:
-    """Mantém a codificação original quando ela comporta a tradução; senão, UTF-8."""
+    """Keeps the original encoding when it can hold the translation; otherwise UTF-8."""
     text = text.replace("\n", eol)
     try:
         data = text.encode(enc)
@@ -84,12 +84,12 @@ def write_text(path: Path, text: str, enc: str, eol: str) -> None:
 def open_zip(path: Path) -> zipfile.ZipFile:
     z = zipfile.ZipFile(path)
     if sum(i.file_size for i in z.infolist()) > MAX_UNZIPPED:
-        raise ValueError("arquivo compactado grande demais ao descompactar")
+        raise ValueError("archive too large when decompressed")
     return z
 
 
 def rewrite_zip(src: Path, dst: Path, changed: dict[str, bytes], also: Callable[[str, bytes], bytes] | None = None) -> None:
-    """Copia o pacote trocando só as partes alteradas; ordem e compressão são mantidas (EPUB e ODF exigem)."""
+    """Copies the package replacing only the changed parts; order and compression are kept (EPUB and ODF require it)."""
     with open_zip(src) as zin, zipfile.ZipFile(dst, "w") as zout:
         for info in zin.infolist():
             data = changed.get(info.filename, None)
@@ -101,7 +101,7 @@ def rewrite_zip(src: Path, dst: Path, changed: dict[str, bytes], also: Callable[
 
 
 def keep_edges(original: str, runs: list[Run]) -> list[Run]:
-    """Garante os espaços das pontas do trecho original."""
+    """Keeps the leading and trailing whitespace of the original segment."""
     lead = original[:len(original) - len(original.lstrip())]
     trail = original[len(original.rstrip()):] if original.strip() else ""
     out = [r.model_copy(deep=True) for r in runs if r.text]

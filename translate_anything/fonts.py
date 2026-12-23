@@ -1,11 +1,11 @@
-"""Reúne as fontes livres (OFL) usadas na composição: Liberation (sistema) e Noto (Google Fonts)."""
+"""Collects the open (OFL) fonts used for typesetting: Liberation (system) and Noto (Google Fonts)."""
 import shutil
 import urllib.request
 from pathlib import Path
 
 from translate_anything.config import HOME, PACKAGE
 
-BUNDLED = PACKAGE / "fonts_data"  # presente só no pacote enviado ao Kaggle
+BUNDLED = PACKAGE / "fonts_data"  # only present in the bundle sent to Kaggle
 HERE = BUNDLED if BUNDLED.exists() else HOME / "fonts"
 SYSTEM = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path.home() / ".fonts", Path.home() / ".local/share/fonts"]
 STYLES = ("Regular", "Bold", "Italic", "BoldItalic")
@@ -20,7 +20,7 @@ def ensure_fonts() -> None:
         dst = HERE / f"{n}.ttf"
         if not dst.exists():
             if dst.name not in index:
-                raise SystemExit(f"Fonte {dst.name} ausente. Instale: sudo apt install fonts-liberation")
+                raise SystemExit(f"Missing font {dst.name}. Install it with: sudo apt install fonts-liberation")
             shutil.copy2(index[dst.name], dst)
     noto = [("NotoSerif", s) for s in STYLES] + [("NotoSans", s) for s in STYLES] + [
         ("NotoSansMono", "Regular"), ("NotoSansMono", "Bold"), ("NotoSansMath", "Regular"), ("NotoSansSymbols2", "Regular")]
@@ -33,4 +33,4 @@ def ensure_fonts() -> None:
 
 if __name__ == "__main__":
     ensure_fonts()
-    print(len(list(HERE.glob("*.ttf"))), "fontes prontas")
+    print(len(list(HERE.glob("*.ttf"))), "fonts ready")

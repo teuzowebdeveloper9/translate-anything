@@ -13,8 +13,8 @@ def test_collect_and_destination(tmp_path):
     assert destination(got[0][1], got[0][0], "pt", None, True) == tmp_path / "a.pt.md"
 
 
-@pytest.mark.parametrize("argv, msg", [(["translate", "nope.pdf"], "não encontrado"), (["translate", "{t}/a.doc"], ".docx"),
-                                       (["translate", "{t}/a.md", "-t", "xx"], "não suportado"), (["translate", "{t}/a.md", "-o", "{t}/a.md"], "sobrescreveria")])
+@pytest.mark.parametrize("argv, msg", [(["translate", "nope.pdf"], "not found"), (["translate", "{t}/a.doc"], ".docx"),
+                                       (["translate", "{t}/a.md", "-t", "xx"], "Unsupported pair"), (["translate", "{t}/a.md", "-o", "{t}/a.md"], "would overwrite")])
 def test_errors_are_clear_and_happen_before_any_upload(tmp_path, argv, msg):
     (tmp_path / "a.doc").write_text("x")
     (tmp_path / "a.md").write_text("x")

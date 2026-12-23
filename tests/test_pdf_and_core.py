@@ -1,4 +1,4 @@
-"""Testes do núcleo e do PDF: rápidos, sem rede, GPU nem modelo: o motor de NMT é simulado."""
+"""Core and PDF tests: fast, with no network, GPU or model."""
 import re
 
 import numpy as np
@@ -133,11 +133,11 @@ def test_render_replaces_text_and_keeps_rest():
 def test_validator_flags_overlap():
     src = make_pdf([[(72, 100, "one two")]])
     dst = make_pdf([[(72, 100, "one two"), (73, 101, "xyz abc")]])
-    assert "sobreposicao" in {q["type"] for q in validate_page(src[0], dst[0], [(60, 80, 300, 120)])}
+    assert "overlap" in {q["type"] for q in validate_page(src[0], dst[0], [(60, 80, 300, 120)])}
 
 
 def test_secrets_never_uploaded(tmp_path):
-    (tmp_path / "ok.txt").write_text("nada")
+    (tmp_path / "ok.txt").write_text("nothing")
     assert_no_secrets(tmp_path)
     (tmp_path / "x.txt").write_text("KGAT_" + "0" * 32)
     with pytest.raises(KaggleError):
@@ -184,7 +184,7 @@ def test_figure_labels_are_all_or_nothing():
     r = Renderer(doc)
     assert len(r.draw_image_text(doc, [(_label("Input", 100), "Entrada"), (_label("Output", 200), "Saída")])) == 2
     assert not r.draw_image_text(doc, [(_label("Input", 100), "Entrada"), (_label("Output", 300), "palavra " * 20)])
-    assert r.report.issues[-1]["type"] == "figura_mantida_no_original"
+    assert r.report.issues[-1]["type"] == "figure_kept"
 
 
 def test_every_source_language_can_be_segmented():

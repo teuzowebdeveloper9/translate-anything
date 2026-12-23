@@ -1,4 +1,4 @@
-"""Gera os notebooks .ipynb enviados ao Kaggle."""
+"""Builds the .ipynb notebooks sent to Kaggle."""
 import json
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def _write(path: Path, cells: list[str]) -> Path:
 
 
 def model_notebook(hf_model: str, revision: str, prefix: str, example: str) -> Path:
-    """Converte Hugging Face -> CTranslate2 FP16. Roda em CPU: não gasta cota de GPU."""
+    """Converts Hugging Face -> CTranslate2 FP16. Runs on CPU: uses no GPU quota."""
     return _write(HERE / "model.ipynb", [
         "!pip install -q ctranslate2 sentencepiece sacremoses 2>&1 | tail -2",
         f"""
@@ -34,7 +34,7 @@ src = snapshot_download({hf_model!r}, revision={revision!r}, local_dir='/tmp/hf'
                         ignore_patterns=['*.h5', '*.zip', '*.msgpack', '*.ot'] + (['pytorch_model.bin'] if safe else []))
 conv = ctranslate2.converters.TransformersConverter(src, copy_files=['source.spm', 'target.spm'])
 conv.convert('/kaggle/working/model_ct2', quantization='float16', force=True)
-print('[ta] modelo convertido', os.listdir('/kaggle/working/model_ct2'))
+print('[ta] converted model', os.listdir('/kaggle/working/model_ct2'))
 """,
         f"""
 import ctranslate2, sentencepiece as spm
@@ -42,12 +42,12 @@ d = '/kaggle/working/model_ct2'
 t = ctranslate2.Translator(d, device='cpu', compute_type='int8')
 s, g = spm.SentencePieceProcessor(d + '/source.spm'), spm.SentencePieceProcessor(d + '/target.spm')
 r = t.translate_batch([{[prefix] if prefix else []!r} + s.encode({example!r}, out_type=str) + ['</s>']])
-print('[ta] teste:', g.decode(r[0].hypotheses[0]))
+print('[ta] test:', g.decode(r[0].hypotheses[0]))
 """])
 
 
 def translate_notebook(versions: dict[str, str], tesseract: str) -> Path:
-    """Instala dependências fixadas, descompacta o código e executa o pipeline."""
+    """Installs pinned dependencies, unpacks the code and runs the pipeline."""
     pins = " ".join(f"{k}=={v}" for k, v in versions.items())
     return _write(HERE / "translate.ipynb", [
         f"!pip install -q {pins} nvidia-cublas-cu12 2>&1 | grep -v 'dependency resolver' | tail -3\n"
@@ -61,11 +61,11 @@ os.makedirs(work, exist_ok=True)
 zipfile.ZipFile(find('app.bin')).extractall(work)
 if find('checkpoint.sqlite'):
     shutil.copy(find('checkpoint.sqlite'), out + '/checkpoint.sqlite')
-# o CTranslate2 usa CUDA 12; a imagem do Kaggle pode trazer outra versão
+# CTranslate2 uses CUDA 12; the Kaggle image may ship another version
 libs = sorted({os.path.dirname(p) for p in glob.glob('/usr/local/lib/python3*/dist-packages/nvidia/*/lib/*.so*')})
 env = {**os.environ, 'LD_LIBRARY_PATH': ':'.join([d for d in libs if 'cublas' in d] + [os.environ.get('LD_LIBRARY_PATH', '')])}
 r = subprocess.run([sys.executable, '-W', 'ignore', '-u', '-m', 'translate_anything.pipeline', '--config', work + '/job.json',
                     '--input', os.path.dirname(find('f0.bin')), '--model', os.path.dirname(find('model.bin')), '--out', out], cwd=work, env=env)
 if r.returncode:
-    raise SystemExit(f'pipeline terminou com código {r.returncode}')
+    raise SystemExit(f'pipeline exited with code {r.returncode}')
 """])

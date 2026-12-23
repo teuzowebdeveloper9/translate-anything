@@ -1,5 +1,5 @@
 {
-  "_doc": "termo em inglês -> formas aceitas em português. Se nenhuma aparecer na tradução, a frase é refeita forçando a primeira forma. 'plural' é a forma usada quando o original está no plural.",
+  "_doc": "English term -> accepted Portuguese forms. If none appears in the translation, the sentence is redone forcing the 'use' form ('plural' when the source is plural). _references: words used in cross-references. _normalize: regex -> Brazilian spelling.",
   "_references": {
     "Chapter": "Capítulo",
     "Table": "Tabela",
